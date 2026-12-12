@@ -1,0 +1,742 @@
+/* field-editor.js — graphical field editor with tree + form panes */
+const FieldEditor = (() => {
+  const STATE_KEY = "udmfe.fieldEditor";
+
+  let state = {
+    mode: "event",
+    searchQuery: "",
+    expandedPaths: new Set(),
+    selectedPath: null,
+    showCommonOnly: false,
+    isDirty: false
+  };
+
+  let saveBtn = null;
+  let treeSearchEl = null;
+  let commonOnlyEl = null;
+  let treeEl = null;
+  let editorEl = null;
+  let parserPathEl = null;
+
+  const VALID_TYPES = ["string", "int32", "int64", "uint32", "uint64", "float", "double", "bool", "boolean", "bytes", "timestamp", "enum", "object"];
+  const KINDS = ["", "hash", "ip", "email", "url", "port", "mac", "hostname", "geo", "identifier", "aws_arn", "gcp_resource", "azure_resource_id", "k8s_resource", "okta_user_id"];
+
+  function init() {
+    restoreState();
+    bindEvents();
+    renderTree();
+    renderEditor();
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    state.selectedPath = null;
+    state.searchQuery = "";
+    state.expandedPaths.clear();
+    if (treeSearchEl) treeSearchEl.value = "";
+    if (commonOnlyEl) commonOnlyEl.checked = false;
+    state.showCommonOnly = false;
+    renderTree();
+    renderEditor();
+  }
+
+  function getPrefix() {
+    return state.mode === "event" ? "event.idm.read_only_udm." : "event.idm.graph.";
+  }
+
+  function getCur() {
+    return window.FieldEditorState ? window.FieldEditorState.data[state.mode] : null;
+  }
+
+  /* ===================== State Persistence ===================== */
+
+  function persistState() {
+    try {
+      sessionStorage.setItem(STATE_KEY, JSON.stringify({
+        expandedPaths: Array.from(state.expandedPaths),
+        showCommonOnly: state.showCommonOnly,
+        searchQuery: state.searchQuery
+      }));
+    } catch {}
+  }
+
+  function restoreState() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(STATE_KEY) || "{}");
+      state.expandedPaths = new Set(saved.expandedPaths || []);
+      state.showCommonOnly = saved.showCommonOnly || false;
+      state.searchQuery = saved.searchQuery || "";
+    } catch {}
+  }
+
+  /* ===================== Tree Rendering ===================== */
+
+  function bindEvents() {
+    treeSearchEl = $("tree-search");
+    commonOnlyEl = $("common-only");
+    treeEl = $("field-tree");
+    editorEl = $("field-editor");
+    parserPathEl = $("parser-path-value");
+    saveBtn = $("save-field-btn");
+
+    if (treeSearchEl) {
+      treeSearchEl.addEventListener("input", debounce(() => {
+        state.searchQuery = treeSearchEl.value;
+        persistState();
+        renderTree();
+      }, 150));
+    }
+
+    if (commonOnlyEl) {
+      commonOnlyEl.addEventListener("change", () => {
+        state.showCommonOnly = commonOnlyEl.checked;
+        persistState();
+        renderTree();
+      });
+    }
+
+    if (treeEl) {
+      treeEl.addEventListener("click", e => {
+        const row = e.target.closest(".field-tree-row");
+        if (!row) return;
+
+        const caret = e.target.closest(".tree-caret");
+        const path = row.parentElement.dataset.path;
+
+        if (caret && row.parentElement.querySelector(".field-tree-list")) {
+          toggleExpanded(path);
+          return;
+        }
+
+        selectPath(path);
+      });
+
+      treeEl.addEventListener("keydown", e => {
+        const selected = treeEl.querySelector(".field-tree-row.selected");
+        if (!selected) return;
+
+        const path = selected.parentElement.dataset.path;
+
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          const next = getNextVisibleRow(selected);
+          if (next) selectPath(next.parentElement.dataset.path);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          const prev = getPrevVisibleRow(selected);
+          if (prev) selectPath(prev.parentElement.dataset.path);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          const path = selected.parentElement.dataset.path;
+          if (hasChildren(path)) {
+            state.expandedPaths.add(path);
+            persistState();
+            renderTree();
+            selectPath(path);
+          }
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          const path = selected.parentElement.dataset.path;
+          if (state.expandedPaths.has(path)) {
+            state.expandedPaths.delete(path);
+            persistState();
+            renderTree();
+          } else {
+            const parent = getParentPath(path);
+            if (parent !== undefined) selectPath(parent);
+          }
+        } else if (e.key === "Enter") {
+          focusEditor();
+        }
+      });
+    }
+
+    if (saveBtn) {
+      saveBtn.addEventListener("click", saveField);
+    }
+
+    // Form inputs - mark dirty
+    if (editorEl) {
+      editorEl.addEventListener("input", e => {
+        if (e.target.matches("input, select, textarea")) {
+          state.isDirty = true;
+          updateSaveButtonState();
+          updateParserPathPreview();
+        }
+      });
+    }
+  }
+
+  function debounce(fn, ms) {
+    let timer;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), ms);
+    };
+  }
+
+  /* ===================== Tree Data & Rendering ===================== */
+
+  function getCurDataset() {
+    const ds = window.FieldEditorState?.data?.[state.mode];
+    return ds;
+  }
+
+  function getChildren(parentPath) {
+    const ds = getCurDataset();
+    return ds?.children?.[parentPath] || [];
+  }
+
+  function hasChildren(path) {
+    return getChildren(path).length > 0;
+  }
+
+  function getParentPath(path) {
+    if (!path) return undefined;
+    const parts = path.split(".");
+    if (parts.length <= 1) return "";
+    return parts.slice(0, -1).join(".");
+  }
+
+  function isCommon(path) {
+    const ds = getCurDataset();
+    return ds?.common?.includes(path) || false;
+  }
+
+  function filterField(f) {
+    if (state.showCommonOnly && !isCommon(f.path)) return false;
+    if (state.searchQuery) {
+      const q = state.searchQuery.toLowerCase();
+      if (!f.name.toLowerCase().includes(q) && !f.path.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  }
+
+  function renderTree() {
+    if (!treeEl) return;
+    treeEl.innerHTML = "";
+    treeEl.appendChild(buildTreeNode("", 0));
+    if (state.selectedPath) {
+      const row = treeEl.querySelector(`.field-tree-row[data-path="${escHtml(state.selectedPath)}"]`);
+      if (row) {
+        row.classList.add("selected");
+        row.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
+
+  function buildTreeNode(parentPath, depth) {
+    const ul = document.createElement("ul");
+    ul.className = "field-tree-list";
+    ul.style.paddingLeft = depth === 0 ? "0" : "16px";
+
+    const children = getChildren(parentPath)
+      .filter(filterField)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    children.forEach(f => {
+      const isExpanded = state.expandedPaths.has(f.path);
+      const hasKids = hasChildren(f.path);
+
+      const li = document.createElement("li");
+      li.className = "field-tree-item";
+      li.dataset.path = f.path;
+
+      const row = document.createElement("div");
+      row.className = "field-tree-row" +
+        (state.selectedPath === f.path ? " selected" : "") +
+        (hasKids ? " has-children" : "");
+      row.dataset.path = f.path;
+
+      const kindBadge = f.kind ? `<span class="kind-badge">${escHtml(f.kind)}</span>` : "";
+      const commonBadge = isCommon(f.path) ? '<span class="common-badge" title="Common field">★</span>' : "";
+      const caret = hasKids ? `<span class="tree-caret" aria-expanded="${isExpanded}">${isExpanded ? "▼" : "▶"}</span>` : '<span class="tree-caret empty"></span>';
+      const typeTag = `<span class="tree-type ${typeClass(f.type)}">${escHtml(treeTag(f))}</span>`;
+
+      row.innerHTML = `${caret}<span class="tree-name">${escHtml(f.name)}</span>${typeTag}${kindBadge}${commonBadge}`;
+      li.appendChild(row);
+
+      if (hasKids) {
+        const childUl = buildTreeNode(f.path, depth + 1);
+        childUl.hidden = !isExpanded;
+        li.appendChild(childUl);
+      }
+
+      ul.appendChild(li);
+    });
+
+    return ul;
+  }
+
+  function toggleExpanded(path) {
+    if (state.expandedPaths.has(path)) {
+      state.expandedPaths.delete(path);
+    } else {
+      state.expandedPaths.add(path);
+    }
+    persistState();
+    renderTree();
+    selectPath(path);
+  }
+
+  function selectPath(path) {
+    state.selectedPath = path;
+    renderTree();
+    renderEditor();
+  }
+
+  function getNextVisibleRow(currentRow) {
+    const allRows = Array.from(treeEl.querySelectorAll(".field-tree-row:not(.hidden)"));
+    const idx = allRows.indexOf(currentRow);
+    return allRows[idx + 1] || null;
+  }
+
+  function getPrevVisibleRow(currentRow) {
+    const allRows = Array.from(treeEl.querySelectorAll(".field-tree-row:not(.hidden)"));
+    const idx = allRows.indexOf(currentRow);
+    return allRows[idx - 1] || null;
+  }
+
+  function focusEditor() {
+    const firstInput = editorEl?.querySelector("input, select, textarea");
+    if (firstInput) firstInput.focus();
+  }
+
+  /* ===================== Editor Rendering ===================== */
+
+  function renderEditor() {
+    if (!editorEl) return;
+
+    if (!state.selectedPath) {
+      editorEl.innerHTML = `
+        <div class="editor-empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M20 13c0 5-3.5 7.5-7.66 8.95A12.062 12.062 0 0 1 12 21.5c-2.6 0-5-.86-6.84-2.05C3.5 20.5 0 18 0 13a10 10 0 0 1 20 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <p>Select a field from the tree to edit, or click "New Field" to create one.</p>
+        </div>
+      `;
+      if (parserPathEl) parserPathEl.textContent = "";
+      return;
+    }
+
+    const ds = getCurDataset();
+    const field = ds?.byPath?.[state.selectedPath];
+    if (!field) return;
+
+    const isNew = false;
+    const parentOptions = buildParentOptions();
+    const typeOpts = VALID_TYPES.map(t => `<option value="${t}" ${field.type === t ? "selected" : ""}>${t}</option>`).join("");
+    const kindOpts = KINDS.map(k => `<option value="${k}" ${field.kind === k ? "selected" : ""}>${k || "(none)"}</option>`).join("");
+
+    const examplesHtml = field.examples.map((e, i) => `
+      <div class="list-input-row">
+        <input type="text" value="${escHtml(e)}" data-example-idx="${i}" placeholder="Example value ${i + 1}" />
+        <button type="button" class="btn danger btn-sm" data-del-example="${i}">×</button>
+      </div>
+    `).join("") + `
+      <div class="list-input-row">
+        <input type="text" data-example-idx="new" placeholder="Add another example..." />
+        <button type="button" class="btn secondary btn-sm" id="add-example">+</button>
+      </div>
+    `;
+
+    const aliasesHtml = field.aliases.map((a, i) => `
+      <div class="list-input-row">
+        <input type="text" value="${escHtml(a)}" data-alias-idx="${i}" placeholder="Alias ${i + 1}" />
+        <button type="button" class="btn danger btn-sm" data-del-alias="${i}">×</button>
+      </div>
+    `).join("") + `
+      <div class="list-input-row">
+        <input type="text" data-alias-idx="new" placeholder="Add another alias..." />
+        <button type="button" class="btn secondary btn-sm" id="add-alias">+</button>
+      </div>
+    `;
+
+    const parserPath = getPrefix() + field.path;
+
+    editorEl.innerHTML = `
+      <div class="editor-header">
+        <h2 class="editor-title">Edit: ${escHtml(field.name)}</h2>
+        <div class="editor-actions">
+          <button class="btn secondary" id="duplicate-field" title="Duplicate field">📋 Duplicate</button>
+          <button class="btn danger" id="delete-field" title="Delete field">🗑 Delete</button>
+        </div>
+      </div>
+      <form id="field-form">
+        <input type="hidden" id="f-path" value="${escHtml(field.path)}" />
+        <input type="hidden" id="f-is-new" value="false" />
+
+        <div class="field-row single">
+          <div class="field-group">
+            <label>Field Name</label>
+            <input id="f-name" type="text" value="${escHtml(field.name)}" readonly required />
+            <span class="field-hint">Path: ${escHtml(field.path)}</span>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label>Parent Path</label>
+            <select id="f-parent">${buildParentOptions(field.parentPath)}</select>
+          </div>
+          <div class="field-group">
+            <label>Type</label>
+            <select id="f-type">${typeOpts}</select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label>Repeated (array)</label>
+            <div style="display:flex;gap:16px;align-items:center;">
+              <label style="cursor:pointer;"><input type="radio" name="f-repeated" value="false" ${!field.repeated ? "checked" : ""}> No</label>
+              <label style="cursor:pointer;"><input type="radio" name="f-repeated" value="true" ${field.repeated ? "checked" : ""}> Yes</label>
+            </div>
+          </div>
+          <div class="field-group">
+            <label>Kind (semantic tag)</label>
+            <select id="f-kind">${kindOpts}</select>
+          </div>
+        </div>
+
+        <div class="field-row single">
+          <div class="field-group">
+            <label>Category</label>
+            <input id="f-category" type="text" value="${escHtml(field.category || "")}" placeholder="e.g. Network, Identity, Cloud" />
+          </div>
+        </div>
+
+        <div class="field-row single">
+          <div class="field-group">
+            <label>Description</label>
+            <textarea id="f-desc" rows="3">${escHtml(field.description || "")}</textarea>
+          </div>
+        </div>
+
+        <div class="field-row single">
+          <div class="field-group">
+            <label>Examples</label>
+            <div id="examples-container" class="list-inputs">${examplesHtml}</div>
+          </div>
+        </div>
+
+        <div class="field-row single">
+          <div class="field-group">
+            <label>Aliases (extra search terms)</label>
+            <div id="aliases-container" class="list-inputs">${aliasesHtml}</div>
+          </div>
+        </div>
+
+        <div class="parser-path-preview">
+          <div class="parser-path-label">Parser Path</div>
+          <div class="parser-path-value" id="parser-path-value">
+            <span class="parser-prefix">${escHtml(getPrefix())}</span>
+            <span class="parser-field">${escHtml(field.path)}</span>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn secondary" id="cancel-edit">Cancel</button>
+          <button type="button" class="btn primary" id="save-field-btn">Save & Commit</button>
+        </div>
+      </form>
+    `;
+
+    bindEditorEvents();
+    updateParserPathPreview();
+  }
+
+  function buildParentOptions(selected = "") {
+    const ds = getCurDataset();
+    if (!ds) return '<option value="">(root)</option>';
+    const options = ['<option value="">(root)</option>'];
+    ds.fields.forEach(f => {
+      options.push(`<option value="${escHtml(f.path)}" ${f.path === selected ? "selected" : ""}>${escHtml(f.path)}</option>`);
+    });
+    return options.join("");
+  }
+
+  function bindEditorEvents() {
+    // Dynamic buttons
+    const delExBtn = editorEl?.querySelector("#del-example");
+    const delAlBtn = editorEl?.querySelector("#del-alias");
+    // Use event delegation for dynamic rows
+    const examplesContainer = editorEl?.querySelector("#examples-container");
+    const aliasesContainer = editorEl?.querySelector("#aliases-container");
+
+    if (examplesContainer) {
+      examplesContainer.addEventListener("click", e => {
+        if (e.target.id === "add-example") {
+          const idx = examplesContainer.querySelectorAll("[data-example-idx]").length;
+          const div = document.createElement("div");
+          div.className = "list-input-row";
+          div.innerHTML = `<input type="text" data-example-idx="${idx}" placeholder="Example value ${idx + 1}" /><button type="button" class="btn danger btn-sm" data-del-example="${idx}">×</button>`;
+          examplesContainer.appendChild(div);
+        } else if (e.target.dataset.delExample !== undefined) {
+          e.target.closest(".list-input-row").remove();
+        }
+      });
+    }
+
+    if (aliasesContainer) {
+      aliasesContainer.addEventListener("click", e => {
+        if (e.target.id === "add-alias") {
+          const idx = aliasesContainer.querySelectorAll("[data-alias-idx]").length;
+          const div = document.createElement("div");
+          div.className = "list-input-row";
+          div.innerHTML = `<input type="text" data-alias-idx="${idx}" placeholder="Alias ${idx + 1}" /><button type="button" class="btn danger btn-sm" data-del-alias="${idx}">×</button>`;
+          aliasesContainer.appendChild(div);
+        } else if (e.target.dataset.delAlias !== undefined) {
+          e.target.closest(".list-input-row").remove();
+        }
+      });
+    }
+
+    // Form submit
+    const form = editorEl?.querySelector("#field-form");
+    if (form) {
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        saveField();
+      });
+    }
+
+    // Cancel
+    const cancelBtn = editorEl?.querySelector("#cancel-edit");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", () => {
+        state.selectedPath = null;
+        renderTree();
+        renderEditor();
+      });
+    }
+
+    // Duplicate
+    const dupBtn = editorEl?.querySelector("#duplicate-field");
+    if (dupBtn) {
+      dupBtn.addEventListener("click", duplicateField);
+    }
+
+    // Delete
+    const delBtn = editorEl?.querySelector("#delete-field");
+    if (delBtn) {
+      delBtn.addEventListener("click", deleteField);
+    }
+
+    // Input changes for parser path preview
+    const inputs = editorEl?.querySelectorAll("#f-name, #f-parent");
+    inputs?.forEach(input => input.addEventListener("input", updateParserPathPreview));
+  }
+
+  function updateParserPathPreview() {
+    if (!parserPathEl) return;
+    const name = $("f-name")?.value || "";
+    const parent = $("f-parent")?.value || "";
+    const path = parent ? parent + "." + name : name;
+    const prefix = getPrefix();
+    parserPathEl.innerHTML = `<span class="parser-prefix">${escHtml(prefix)}</span><span class="parser-field">${escHtml(path)}</span>`;
+  }
+
+  function updateSaveButtonState() {
+    const btn = saveBtn;
+    if (!btn) return;
+    const hasToken = window.GitHubStore?.hasToken?.();
+    const disabled = state.isDirty && hasToken ? false : !hasToken || !state.isDirty;
+    btn.disabled = disabled || !state.selectedPath;
+    btn.textContent = hasToken ? (state.isDirty ? "Save & Commit" : "Save & Commit") : "Save (needs token)";
+  }
+
+  /* ===================== Save / Delete / Duplicate ===================== */
+
+  function saveField() {
+    const btn = saveBtn;
+    if (!btn) return;
+
+    const name = $("f-name")?.value?.trim();
+    const parent = $("f-parent")?.value || "";
+    const type = $("f-type")?.value;
+    const repeated = editorEl?.querySelector('input[name="f-repeated"]:checked')?.value === "true";
+    const kind = $("f-kind")?.value || "";
+    const category = $("f-category")?.value?.trim() || "";
+    const description = $("f-desc")?.value?.trim() || "";
+    const examples = Array.from(editorEl?.querySelectorAll("#examples-container input[data-example-idx]") || [])
+      .map(el => el.value.trim()).filter(Boolean);
+    const aliases = Array.from(editorEl?.querySelectorAll("#aliases-container input[data-alias-idx]") || [])
+      .map(el => el.value.trim()).filter(Boolean);
+
+    if (!name) { Toast.err("Field name is required."); return; }
+
+    const ds = getCurDataset();
+    const path = parent ? parent + "." + name : name;
+
+    if (ds.byPath[path] && path !== state.selectedPath) {
+      Toast.err("Field already exists at this path.");
+      return;
+    }
+
+    const isNew = state.selectedPath !== (parent ? parent + "." + name : name);
+
+    // Update local state
+    const newField = {
+      name, path, type, repeated, kind, category, description,
+      examples, aliases, parentPath: parent, hasChildren: false
+    };
+
+    if (isNew) {
+      ds.fields.push(newField);
+    } else {
+      const idx = ds.fields.findIndex(f => f.path === state.selectedPath);
+      if (idx >= 0) ds.fields[idx] = { ...ds.fields[idx], ...newField, path };
+    }
+
+    rebuildDataset(ds);
+    state.isDirty = true;
+    updateSaveButtonState();
+    renderTree();
+    selectPath(newField.path);
+    Toast.ok(isNew ? "Field created" : "Field updated");
+
+    // Commit to GitHub if token
+    commitToGitHub(newField.name, isNew ? "Create" : "Update");
+  }
+
+  function duplicateField() {
+    if (!state.selectedPath) return;
+    const ds = getCurDataset();
+    const field = ds.byPath[state.selectedPath];
+    if (!field) return;
+
+    let newName = field.name + "_copy";
+    let newPath = field.parentPath ? field.parentPath + "." + newName : newName;
+    let counter = 1;
+    while (ds.byPath[newPath]) {
+      newName = field.name + "_copy" + counter++;
+      newPath = field.parentPath ? field.parentPath + "." + newName : newName;
+    }
+
+    const newField = { ...field, name: newName, path: newPath, hasChildren: false };
+    ds.fields.push(newField);
+    rebuildDataset(ds);
+    state.isDirty = true;
+    renderTree();
+    selectPath(newPath);
+    Toast.ok("Field duplicated");
+    commitToGitHub(newName, "Duplicate");
+  }
+
+  function deleteField() {
+    if (!state.selectedPath) return;
+    if (!confirm("Delete this field and all its children?")) return;
+
+    const ds = getCurDataset();
+    const field = ds.byPath[state.selectedPath];
+    if (!field) return;
+
+    // Collect all descendant paths
+    const toDelete = [state.selectedPath];
+    function collectChildren(path) {
+      getChildren(path).forEach(f => {
+        toDelete.push(f.path);
+        collectChildren(f.path);
+      });
+    }
+    collectChildren(state.selectedPath);
+
+    ds.fields = ds.fields.filter(f => !toDelete.includes(f.path));
+    rebuildDataset(ds);
+    state.selectedPath = null;
+    state.isDirty = true;
+    renderTree();
+    renderEditor();
+    Toast.ok("Field(s) deleted");
+    commitToGitHub(toDelete.length === 1 ? field.name : `${toDelete.length} fields`, "Delete");
+  }
+
+  function commitToGitHub(fieldName, action) {
+    if (!window.GitHubStore?.hasToken?.()) {
+      Toast.info("Saved locally (no GitHub token)");
+      return;
+    }
+
+    const btn = saveBtn;
+    btn.disabled = true;
+    btn.textContent = "Committing...";
+
+    const ds = getCurDataset();
+    const json = buildJsonFromDataset(ds);
+    const filePath = state.mode === "event" ? "data/udm.json" : "data/entity.json";
+
+    window.GitHubStore.saveJson(filePath, json, `${action} field: ${fieldName}`)
+      .then(() => Toast.ok(`${action} committed to GitHub`))
+      .catch(err => Toast.err("Commit failed: " + err.message))
+      .finally(() => {
+        if (saveBtn) { saveBtn.disabled = false; updateSaveButtonState(); }
+      });
+  }
+
+  function rebuildDataset(ds) {
+    ds.byPath = {};
+    ds.children = {};
+    ds.fields.forEach(f => {
+      ds.byPath[f.path] = f;
+      (ds.children[f.parentPath] = ds.children[f.parentPath] || []).push(f);
+    });
+    // Sort children for consistent rendering
+    Object.keys(ds.children).forEach(k => {
+      ds.children[k].sort((a, b) => a.name.localeCompare(b.name));
+    });
+  }
+
+  function buildJsonFromDataset(ds) {
+    const root = {
+      _schema_version: ds.meta?.schema || "1.0",
+      _udm_version: ds.meta?.udm || "2026-08",
+      _updated: new Date().toISOString().slice(0, 10)
+    };
+    ds.fields.forEach(f => {
+      const parts = f.path.split(".");
+      let node = root;
+      parts.forEach((part, i) => {
+        if (i === parts.length - 1) {
+          node[part] = {
+            _type: f.type,
+            _repeated: f.repeated,
+            _description: f.description,
+            _examples: f.examples,
+            _aliases: f.aliases,
+            _category: f.category,
+            _kind: f.kind
+          };
+          Object.keys(node[part]).forEach(k => {
+            if (node[part][k] === "" || (Array.isArray(node[part][k]) && node[part][k].length === 0)) {
+              delete node[part][k];
+            }
+          });
+        } else {
+          node[part] = node[part] || { _type: "object" };
+          node = node[part];
+        }
+      });
+    });
+    return root;
+  }
+
+  /* ===================== Public API ===================== */
+
+  return { init, setMode, renderTree, renderEditor, selectPath };
+
+})();
+
+/* Expose state for other modules */
+window.FieldEditorState = {
+  data: {},
+  getCur: () => window.FieldEditorState.data[FieldEditor.mode]
+};
+
+/* Allow pure logic to be unit-tested in Node */
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { FieldEditor };
+}

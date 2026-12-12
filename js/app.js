@@ -80,20 +80,19 @@ function clearBanner() { $("banner").hidden = true; $("banner").innerHTML = ""; 
 /* -------------------- load data (attack-detect pattern) -------------------- */
 
 async function loadData() {
-  // Load all 3 files in parallel
+  // Load all files in parallel
   const responses = await Promise.all([
     fetch("data/udm.json"),
     fetch("data/entity.json"),
-    fetch("data/users.json")
+    fetch("data/common.json")
   ]);
-  const [udmRes, entityRes, usersRes] = responses;
+  const [udmRes, entityRes, commonRes] = responses;
   if (!udmRes.ok) throw new Error("udm.json HTTP " + udmRes.status);
   if (!entityRes.ok) throw new Error("entity.json HTTP " + entityRes.status);
-  if (!usersRes.ok) throw new Error("users.json HTTP " + usersRes.status);
 
   const udm = await udmRes.json();
   const entity = await entityRes.json();
-  const users = await usersRes.json();
+  const common = await commonRes.json();
 
   // Load event dataset
   loadDataset("event", udm);
@@ -101,23 +100,15 @@ async function loadData() {
   // Load entity dataset
   loadDataset("entity", entity);
 
-  // Load users
-  window.UDMFE_USERS_FILE = users;
-  window.UDMFE_AUTH_PARAMS = users.authParams;
-
-  // Load common.json (optional)
-  try {
-    const commonRes = await fetch("data/common.json");
-    if (commonRes.ok) {
-      const common = await commonRes.json();
-      const ev = state.data.event;
-      ev.common = (common.fields || []).filter(p => {
-        if (ev.byPath[p]) return true;
-        console.warn("common.json entry not found in udm.json:", p);
-        return false;
-      });
-    }
-  } catch (e) { console.warn("common.json load failed:", e); }
+  // Load common.json
+  if (commonRes.ok) {
+    const ev = state.data.event;
+    ev.common = (common.fields || []).filter(p => {
+      if (ev.byPath[p]) return true;
+      console.warn("common.json entry not found in udm.json:", p);
+      return false;
+    });
+  }
 
   renderTree();
   renderCommon();
@@ -127,6 +118,9 @@ async function loadData() {
   // Enable Graph tab now that entity data is loaded
   const entTab = $("tab-entity");
   if (entTab) { entTab.disabled = false; entTab.title = ""; }
+
+  // Expose state for FieldEditor
+  window.FieldEditorState = { data: state.data };
 }
 
 function loadDataset(mode, json) {
@@ -416,6 +410,7 @@ function render() {
 (async function boot() {
   try {
     await loadData();
+    Toast.init();
     bindChrome();
     initTheme();
     initResizer();

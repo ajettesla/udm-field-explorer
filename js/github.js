@@ -37,5 +37,7 @@ const GitHubStore = (() => {
     catch (e) { return { ok: false, error: e.message }; }
   }
 
-  return { hasToken, getToken, setToken, clearToken, saveJson, verifyToken, owner, repo };
+  function getRepoInfo() { return { owner, repo, branch }; }
+
+  return { hasToken, getToken, setToken, clearToken, saveJson, verifyToken, getRepoInfo, owner, repo };
 })();

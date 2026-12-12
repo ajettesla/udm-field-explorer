@@ -341,7 +341,117 @@ function bindChrome() {
     const typing = /^(input|textarea|select)$/i.test(document.activeElement.tagName);
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search.focus(); search.select(); }
     else if (e.key === "/" && !typing) { e.preventDefault(); search.focus(); }
+    else if (e.key === "Escape") { closeAuthModal(); closeCustomThemeEditor(); closeThemeDropdown(); }
   });
+
+  // Theme selector dropdown
+  const themeBtn = $("theme-selector-btn");
+  const themeDropdown = $("theme-dropdown");
+  if (themeBtn && themeDropdown) {
+    themeBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      const expanded = themeBtn.getAttribute("aria-expanded") === "true";
+      themeBtn.setAttribute("aria-expanded", String(!expanded));
+      themeDropdown.hidden = expanded;
+    });
+    document.addEventListener("click", e => {
+      if (!themeBtn.contains(e.target) && !themeDropdown.contains(e.target)) {
+        themeBtn.setAttribute("aria-expanded", "false");
+        themeDropdown.hidden = true;
+      }
+    });
+    themeDropdown.querySelectorAll(".theme-option:not(.custom)").forEach(opt => {
+      opt.addEventListener("click", () => {
+        ThemeManager.apply(opt.dataset.theme);
+        closeThemeDropdown();
+      });
+    });
+    const customBtn = themeDropdown.querySelector(".custom-picker-btn");
+    if (customBtn) {
+      customBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        openCustomThemeEditor();
+        closeThemeDropdown();
+      });
+    }
+  }
+
+  // Quick theme toggle (cycles through themes)
+  if ($("theme-toggle")) {
+    $("theme-toggle").addEventListener("click", () => {
+      ThemeManager.cycle();
+    });
+  }
+
+  // Auth modal handlers
+  const authModal = $("auth-modal");
+  const authForm = $("auth-form");
+  const authClose = authModal?.querySelector(".modal-close");
+  const authCancel = authModal?.querySelector(".modal-cancel");
+  const authTokenInput = $("modal-token");
+  const authResult = $("auth-result");
+
+  function openAuthModal() {
+    if (!authModal) return;
+    authModal.hidden = false;
+    if (authTokenInput) { authTokenInput.value = ""; authTokenInput.focus(); }
+    if (authResult) authResult.innerHTML = "";
+  }
+
+  function closeAuthModal() {
+    if (!authModal) return;
+    authModal.hidden = true;
+  }
+
+  function closeThemeDropdown() {
+    const btn = $("theme-selector-btn");
+    const dd = $("theme-dropdown");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    if (dd) dd.hidden = true;
+  }
+
+  function openCustomThemeEditor() {
+    const modal = $("custom-theme-editor");
+    if (!modal) return;
+    // This will be handled by ThemeManager
+    ThemeManager.openCustomEditor();
+  }
+
+  function closeCustomThemeEditor() {
+    const modal = $("custom-theme-editor");
+    if (modal) modal.hidden = true;
+  }
+
+  if (authForm) {
+    authForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      const token = authTokenInput?.value?.trim();
+      if (!token) { Toast.err("Please enter a token"); return; }
+      const resultEl = authResult;
+      resultEl.innerHTML = '<div class="msg info">Verifying…</div>';
+      try {
+        GitHubStore.setToken(token);
+        const res = await GitHubStore.verifyToken();
+        if (res.ok) {
+          resultEl.innerHTML = `<div class="msg ok">✓ Verified as ${escHtml(res.user)}</div>`;
+          Toast.ok("Token verified!");
+          closeAuthModal();
+          setTimeout(() => navigate("#/admin"), 500);
+        } else {
+          resultEl.innerHTML = `<div class="msg err">✗ ${escHtml(res.error)}</div>`;
+          Toast.err(res.error);
+        }
+      } catch (e) {
+        resultEl.innerHTML = `<div class="msg err">✗ ${escHtml(e.message)}</div>`;
+        Toast.err(e.message);
+      }
+    });
+  }
+  if (authClose) authClose.addEventListener("click", closeAuthModal);
+  if (authCancel) authCancel.addEventListener("click", closeAuthModal);
+  if (authModal) {
+    authModal.addEventListener("click", e => { if (e.target === authModal) closeAuthModal(); });
+  }
 
   document.querySelector(".left-panel").addEventListener("click", e => {
     const mini = e.target.closest("[data-minicopy]");
@@ -396,8 +506,18 @@ function render() {
     if (mainLayout) mainLayout.hidden = false;
     if (app) { app.hidden = true; app.innerHTML = ""; }
   } else if (parts[0] === "admin") {
-    if (mainLayout) mainLayout.hidden = true;
-    if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
+    const hasToken = GitHubStore.hasToken();
+    if (!hasToken) {
+      // Show auth modal instead of redirecting
+      if (mainLayout) mainLayout.hidden = false;
+      if (app) { app.hidden = true; app.innerHTML = ""; }
+      openAuthModal();
+      // Reset hash to home
+      if (location.hash !== "#/") history.replaceState(null, "", "#/");
+    } else {
+      if (mainLayout) mainLayout.hidden = true;
+      if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
+    }
   } else {
     if (mainLayout) mainLayout.hidden = true;
     if (app) { app.hidden = false; app.innerHTML = '<p class="loading">Page not found. <span class="back" data-route="#/">Home</span></p>'; }
@@ -411,6 +531,7 @@ function render() {
   try {
     await loadData();
     Toast.init();
+    ThemeManager.init();
     bindChrome();
     initTheme();
     initResizer();

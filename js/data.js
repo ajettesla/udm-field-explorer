@@ -8,7 +8,7 @@ function emptyDataset() { return { meta: {}, fields: [], byPath: {}, children: {
 var state = { mode: "event", data: { event: emptyDataset(), entity: emptyDataset() }, view: "tree", selectedPath: null, results: [], activeResult: -1, searchScope: { field: true, value: true } };
 function cur() { return state.data[state.mode]; }
 function $(id) { return document.getElementById(id); }
-function escHtml(s) { return String(s).replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">").replace(/"/g, """).replace(/'/g, "'"); }
+function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 function typeClass(type) { return TYPE_CLASSES[type] || "t-object"; }
 function typeLabel(field) { return TYPE_LABELS[field.type] || field.type.toUpperCase(); }
 function treeTag(field) { if (field.type === "object" && !field.repeated) return ""; return field.type + (field.repeated ? "[]" : ""); }

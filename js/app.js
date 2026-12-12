@@ -66,7 +66,7 @@ function toParserPath(udmPath, mode) { const prefix = PARSER_PREFIXES[mode] || P
 function typeClass(type) { return TYPE_CLASSES[type] || "t-object"; }
 function typeLabel(field) { return TYPE_LABELS[field.type] || field.type.toUpperCase(); }
 function treeTag(field) { if (field.type === "object" && !field.repeated) return ""; return field.type + (field.repeated ? "[]" : ""); }
-function escHtml(s) { return String(s).replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">").replace(/"/g, """).replace(/'/g, "'"); }
+function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
 /* -------------------- state -------------------- */
 

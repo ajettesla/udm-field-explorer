@@ -175,10 +175,10 @@ const ThemeManager = (() => {
     });
 
     // Close on overlay click
-    const modal = document.getElementById("custom-theme-editor");
-    if (modal) {
-      modal.addEventListener("click", e => {
-        if (e.target === modal) closeCustomEditor();
+    const customThemeModal = document.getElementById("custom-theme-editor");
+    if (customThemeModal) {
+      customThemeModal.addEventListener("click", e => {
+        if (e.target === customThemeModal) closeCustomEditor();
       });
     }
   }
@@ -193,13 +193,13 @@ const ThemeManager = (() => {
       if (colorInput && customColors[varName]) colorInput.value = customColors[varName];
       if (textInput && customColors[varName]) textInput.value = customColors[varName];
     });
-    const modal = document.getElementById("custom-theme-editor");
-    if (modal) modal.hidden = false;
+    const editorModal = document.getElementById("custom-theme-editor");
+    if (editorModal) editorModal.hidden = false;
   }
 
   function closeCustomEditor() {
-    const modal = document.getElementById("custom-theme-editor");
-    if (modal) modal.hidden = true;
+    const editorModal = document.getElementById("custom-theme-editor");
+    if (editorModal) editorModal.hidden = true;
     // Restore current theme preview
     if (currentTheme === "custom") {
       applyCustomColors();

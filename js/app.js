@@ -73,7 +73,7 @@ function $(id) { return document.getElementById(id); }
 
 /* -------------------- view helpers -------------------- */
 
-function setView(view) { state.view = view; $("tree").hidden = view !== "tree"; $("results").hidden = view !== "search"; $("common").hidden = view !== "common"; $("common-toggle").setAttribute("aria-pressed", view === "common" ? "true" : "false"); }
+function setView(view) { state.view = view; $("tree").hidden = view !== "tree"; $("results").hidden = view !== "search"; $("common").hidden = view !== "common"; $("flat").hidden = view !== "flat"; $("common-toggle").setAttribute("aria-pressed", view === "common" ? "true" : "false"); if ($("view-toggle")) $("view-toggle").setAttribute("aria-pressed", view === "flat" ? "true" : "false"); }
 function showBanner(html) { const b = $("banner"); b.innerHTML = html; b.hidden = false; }
 function clearBanner() { $("banner").hidden = true; $("banner").innerHTML = ""; }
 
@@ -121,6 +121,7 @@ async function loadData() {
 
   renderTree();
   renderCommon();
+  renderFlat();
   renderFooter();
 
   // Enable Graph tab now that entity data is loaded
@@ -226,6 +227,12 @@ function renderDetails(field) {
 
 function runSearch(q) {
   const scope = state.searchScope;
+  if (!q || !q.trim()) {
+    state.results = []; state.activeResult = -1;
+    setView("tree");
+    clearBanner();
+    return;
+  }
   const res = searchFields(cur().fields, q, 100, scope);
   state.results = res.results; state.activeResult = -1;
   renderResults(res, q);
@@ -262,6 +269,17 @@ function renderCommon() {
     const li = document.createElement("li"); li.className = "result-row"; li.dataset.path = f.path;
     const tag = treeTag(f);
     li.innerHTML = '<span class="tree-name">' + escHtml(f.name) + '</span>' + (tag ? '<span class="type-tag ' + typeClass(f.type) + '">' + escHtml(tag) + '</span>' : '');
+    ul.appendChild(li);
+  });
+}
+
+function renderFlat() {
+  const ul = $("flat"); ul.innerHTML = "";
+  const fields = cur().fields;
+  fields.forEach(f => {
+    const li = document.createElement("li"); li.className = "result-row"; li.dataset.path = f.path;
+    const tag = treeTag(f); const kindBadge = f.kind ? '<span class="kind-badge">' + escHtml(f.kind) + '</span>' : '';
+    li.innerHTML = '<span class="tree-name">' + escHtml(f.name) + '</span>' + (tag ? '<span class="type-tag ' + typeClass(f.type) + '">' + escHtml(tag) + '</span>' : '') + kindBadge;
     ul.appendChild(li);
   });
 }
@@ -308,6 +326,7 @@ function bindChrome() {
   if ($("expand-all")) $("expand-all").addEventListener("click", () => expandAll(true));
   if ($("collapse-all")) $("collapse-all").addEventListener("click", () => expandAll(false));
   if ($("common-toggle")) $("common-toggle").addEventListener("click", () => { if (state.view === "common") setView($("search").value.trim() ? "search" : "tree"); else setView("common"); });
+  if ($("view-toggle")) $("view-toggle").addEventListener("click", () => setView(state.view === "flat" ? "tree" : "flat"));
 
   const search = $("search");
   search.addEventListener("input", () => runSearch(search.value));

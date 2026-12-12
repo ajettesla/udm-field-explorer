@@ -57,8 +57,9 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .scope-pill { padding: 6px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: .8rem; }
 .scope-pill[aria-pressed="true"] { background: var(--accent); color: #000; border-color: var(--accent); }
 .toolbar-actions { display: flex; gap: 8px; }
-.tool-btn { padding: 6px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: .8rem; }
+.tool-btn { padding: 6px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: .8rem; color: var(--fg); }
 .tool-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+[data-theme="dark"] .tool-btn:hover { color: #000; }
 #common-toggle[aria-pressed="true"] { background: var(--accent); color: #000; border-color: var(--accent); }
 .layout { display: flex; min-height: calc(100vh - var(--header-h) - var(--tabbar-h) - var(--toolbar-h) - var(--footer-h)); }
 .left-panel { width: 320px; min-width: 280px; max-width: 45%; flex-shrink: 0; border-right: 1px solid var(--border); overflow-y: auto; position: relative; }
@@ -152,6 +153,11 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .7rem; font-weight: 600; }
 .pill.admin { background: #fef3c7; color: #92400e; }
 .pill.editor { background: #dbeafe; color: #1e40af; }
+.pill.viewer { background: #f3f4f6; color: #374151; }
+
+[data-theme="dark"] .pill.admin { background: #78350f; color: #fde68a; }
+[data-theme="dark"] .pill.editor { background: #1e3a5f; color: #93c5fd; }
+[data-theme="dark"] .pill.viewer { background: #374151; color: #d1d5db; }
 .pill.viewer { background: #e5e7eb; color: #374151; }
 [data-theme="dark"] .pill.admin { background: #78350f; color: #fde68a; }
 [data-theme="dark"] .pill.editor { background: #1e3a5f; color: #93c5fd; }

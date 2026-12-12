@@ -1,7 +1,7 @@
 {
   "_schema_version": "1.0",
   "_udm_version": "2026-08",
-  "_updated": "2026-11-21",
+  "_updated": "2026-12-12",
   "metadata": {
     "_type": "object",
     "_category": "Metadata",
@@ -9,8 +9,10 @@
     "id": { "_type": "bytes", "_description": "Unique ID of the UDM event.", "_kind": "identifier" },
     "event_type": { "_type": "enum", "_description": "The UDM event type.", "_examples": ["USER_LOGIN", "PROCESS_LAUNCH", "NETWORK_CONNECTION"] },
     "event_timestamp": { "_type": "timestamp", "_description": "GMT timestamp when the event was generated." },
+    "ingested_timestamp": { "_type": "timestamp", "_description": "GMT timestamp when the event was ingested." },
     "vendor_name": { "_type": "string", "_description": "Vendor of the product.", "_examples": ["Microsoft", "CrowdStrike"] },
-    "product_name": { "_type": "string", "_description": "Product that generated the event." }
+    "product_name": { "_type": "string", "_description": "Product that generated the event." },
+    "product_version": { "_type": "string", "_description": "Version of the product." }
   },
   "principal": {
     "_type": "object",
@@ -31,12 +33,43 @@
       "_description": "The process acting as the principal.",
       "pid": { "_type": "string", "_description": "Process ID.", "_kind": "identifier" },
       "command_line": { "_type": "string", "_description": "Full command line." },
+      "parent_process": {
+        "_type": "object",
+        "_description": "Parent process of the principal process.",
+        "pid": { "_type": "string", "_description": "Parent process ID.", "_kind": "identifier" },
+        "command_line": { "_type": "string", "_description": "Parent process command line." }
+      },
+      "product_specific_process_id": { "_type": "string", "_description": "Product-specific process ID.", "_kind": "identifier" },
       "file": {
         "_type": "object",
         "_category": "File",
         "_description": "The executable file backing the process.",
         "full_path": { "_type": "string", "_description": "Full path of the file." },
         "sha256": { "_type": "string", "_description": "SHA-256 hash.", "_kind": "hash" }
+      }
+    },
+    "asset": {
+      "_type": "object",
+      "_category": "Asset",
+      "_description": "Asset information for the principal.",
+      "asset_id": { "_type": "string", "_description": "Asset ID.", "_kind": "identifier" },
+      "hostname": { "_type": "string", "_description": "Asset hostname.", "_kind": "hostname" },
+      "ip": { "_type": "string", "_repeated": true, "_description": "Asset IP addresses.", "_kind": "ip" }
+    },
+    "ip_geo_artifact": {
+      "_type": "object",
+      "_description": "IP geo artifact for the principal.",
+      "location": {
+        "_type": "object",
+        "_description": "Location information.",
+        "country_or_region": { "_type": "string", "_description": "Country or region.", "_kind": "geo" },
+        "state": { "_type": "string", "_description": "State or province.", "_kind": "geo" }
+      },
+      "network": {
+        "_type": "object",
+        "_description": "Network information.",
+        "asn": { "_type": "string", "_description": "Autonomous System Number." },
+        "carrier_name": { "_type": "string", "_description": "Carrier name." }
       }
     }
   },
@@ -50,14 +83,22 @@
       "_type": "object",
       "_description": "The user being acted upon.",
       "userid": { "_type": "string", "_kind": "identifier" },
-      "user_display_name": { "_type": "string" }
+      "user_display_name": { "_type": "string" },
+      "email_addresses": { "_type": "string", "_repeated": true, "_kind": "email" }
     },
     "process": {
       "_type": "object",
       "_category": "Process",
       "_description": "The process being acted upon.",
       "pid": { "_type": "string", "_kind": "identifier" },
-      "command_line": { "_type": "string" }
+      "command_line": { "_type": "string" },
+      "file": {
+        "_type": "object",
+        "_category": "File",
+        "_description": "The file being acted upon.",
+        "full_path": { "_type": "string" },
+        "sha256": { "_type": "string", "_kind": "hash" }
+      }
     },
     "file": {
       "_type": "object",
@@ -65,6 +106,35 @@
       "_description": "The file being acted upon.",
       "full_path": { "_type": "string" },
       "sha256": { "_type": "string", "_kind": "hash" }
-    }
+    },
+    "resource": {
+      "_type": "object",
+      "_category": "Resource",
+      "_description": "The resource being acted upon.",
+      "name": { "_type": "string", "_description": "Resource name." },
+      "resource_type": { "_type": "string", "_description": "Resource type." },
+      "product_object_id": { "_type": "string", "_description": "Product object ID.", "_kind": "identifier" }
+    },
+    "application": { "_type": "string", "_description": "Application name." },
+    "url": { "_type": "string", "_description": "URL.", "_kind": "url" }
+  },
+  "src": {
+    "_type": "object",
+    "_category": "Identity",
+    "_description": "Source entity (alternative to principal).",
+    "ip": { "_type": "string", "_repeated": true, "_kind": "ip" },
+    "hostname": { "_type": "string", "_kind": "hostname" }
+  },
+  "security_result": {
+    "_type": "object",
+    "_category": "Security",
+    "_description": "Security result of the event.",
+    "action": { "_type": "enum", "_description": "Action taken.", "_examples": ["ALLOW", "BLOCK", "FAIL"] },
+    "severity": { "_type": "string", "_description": "Severity level." },
+    "confidence": { "_type": "string", "_description": "Confidence level." },
+    "rule_id": { "_type": "string", "_description": "Rule ID that triggered." },
+    "rule_name": { "_type": "string", "_description": "Rule name that triggered." },
+    "summary": { "_type": "string", "_description": "Summary of the security result." },
+    "detection_fields": { "_type": "object", "_description": "Detection fields." }
   }
 }

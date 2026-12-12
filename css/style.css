@@ -152,10 +152,12 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .alias { display: inline-block; background: var(--bg); border: 1px solid var(--border); padding: 2px 8px; border-radius: 4px; font-size: .8rem; margin: 2px 4px 2px 0; }
 .example-row, .alias-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
 .example-row input, .alias-row input { flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font-size: .9rem; }
+[data-theme="dark"] .example-row input, [data-theme="dark"] .alias-row input { background: var(--bg); color: var(--fg); border-color: var(--border); }
 .btn-sm { padding: 4px 10px; font-size: .8rem; }
 .admin-panel { max-width: 900px; }
 .admin-tabs { display: flex; gap: 4px; margin: 16px 0; border-bottom: 1px solid var(--border); }
 .admin-tab { padding: 8px 16px; cursor: pointer; background: transparent; color: var(--muted); border: 1px solid transparent; border-bottom: none; margin-bottom: -1px; border-radius: 6px 6px 0 0; }
+.admin-tab:hover { color: var(--fg); }
 .admin-tab.active { background: var(--bg-elev); color: var(--fg); border-color: var(--border); }
 .admin-tab:disabled { opacity: .5; cursor: not-allowed; }
 .table { width: 100%; border-collapse: collapse; font-size: .9rem; }
@@ -174,6 +176,9 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .field input, .field textarea, .field select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font-size: .9rem; }
 .field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--accent); }
 .field textarea { min-height: 80px; resize: vertical; font-family: inherit; }
+
+[data-theme="dark"] .field input, [data-theme="dark"] .field textarea, [data-theme="dark"] .field select { background: var(--bg); color: var(--fg); border-color: var(--border); }
+[data-theme="dark"] .field input:focus, [data-theme="dark"] .field textarea:focus, [data-theme="dark"] .field select:focus { border-color: var(--accent); }
 .hint { font-size: .8rem; color: var(--muted); margin-top: 4px; }
 .btn { padding: 8px 16px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; transition: opacity .15s; }
 .btn:hover { opacity: .9; }
@@ -182,6 +187,12 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .btn.secondary { background: var(--card); color: var(--fg); border: 1px solid var(--border); }
 .btn.danger { background: var(--danger); color: #fff; }
 .btn.sm { padding: 4px 10px; font-size: .8rem; }
+
+[data-theme="dark"] .btn.primary { background: var(--accent); color: #000; }
+[data-theme="dark"] .btn.secondary { background: var(--card); color: var(--fg); border: 1px solid var(--border); }
+[data-theme="dark"] .btn.danger { background: var(--danger); color: #fff; }
+[data-theme="dark"] .btn:hover { opacity: .9; }
+[data-theme="dark"] .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .7rem; font-weight: 600; }
 .pill.admin { background: #fef3c7; color: #92400e; }

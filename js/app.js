@@ -12,8 +12,6 @@
 
 /* -------------------- pure logic (no DOM) -------------------- */
 
-const VALID_TYPES = ["string", "int32", "int64", "uint32", "uint64", "float", "double", "bool", "boolean", "bytes", "timestamp", "enum", "object"];
-
 function buildIndex(root) {
   const fields = []; const warnings = [];
   function walk(node, parentPath) {

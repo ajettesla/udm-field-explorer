@@ -68,8 +68,6 @@ function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt
 
 /* -------------------- state -------------------- */
 
-function emptyDataset() { return { meta: {}, fields: [], byPath: {}, children: {}, common: [], loaded: false, error: null }; }
-const state = { mode: "event", data: { event: emptyDataset(), entity: emptyDataset() }, view: "tree", selectedPath: null, results: [], activeResult: -1, searchScope: { field: true, value: true } };
 function cur() { return state.data[state.mode]; }
 function $(id) { return document.getElementById(id); }
 

@@ -533,19 +533,22 @@ function render() {
     Toast.init();
     // Wait for ThemeManager to be available
     if (window.ThemeManager) {
+      console.log("[boot] ThemeManager found, initializing");
       ThemeManager.init();
     } else {
       // Wait a bit for ThemeManager to load
+      console.log("[boot] ThemeManager not found, waiting...");
       await new Promise(resolve => {
         const check = setInterval(() => {
           if (window.ThemeManager) {
             clearInterval(check);
+            console.log("[boot] ThemeManager loaded, initializing");
             ThemeManager.init();
             resolve();
           }
         }, 50);
         // Timeout after 2 seconds
-        setTimeout(() => { clearInterval(check); resolve(); }, 2000);
+        setTimeout(() => { clearInterval(check); console.log("[boot] ThemeManager timeout"); resolve(); }, 2000);
       });
     }
     bindChrome();

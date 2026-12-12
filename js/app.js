@@ -273,7 +273,8 @@ function renderFooter() {
   const parts = [];
   if (ev.loaded) parts.push("Events: " + ev.fields.length + " fields (" + ev.meta.udm + ")");
   if (en.loaded) parts.push("Entities: " + en.fields.length + " fields (" + en.meta.udm + ")");
-  $("footer-count").textContent = parts.join(" | ");
+  const el = $("footer-meta");
+  if (el) el.textContent = parts.join(" | ");
 }
 
 /* -------------------- theme & resizer -------------------- */

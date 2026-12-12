@@ -362,7 +362,7 @@ function bindChrome() {
     });
     themeDropdown.querySelectorAll(".theme-option:not(.custom)").forEach(opt => {
       opt.addEventListener("click", () => {
-        ThemeManager.apply(opt.dataset.theme);
+        if (window.ThemeManager) ThemeManager.apply(opt.dataset.theme);
         closeThemeDropdown();
       });
     });
@@ -379,7 +379,7 @@ function bindChrome() {
   // Quick theme toggle (cycles through themes)
   if ($("theme-toggle")) {
     $("theme-toggle").addEventListener("click", () => {
-      ThemeManager.cycle();
+      if (window.ThemeManager) ThemeManager.cycle();
     });
   }
 
@@ -531,7 +531,23 @@ function render() {
   try {
     await loadData();
     Toast.init();
-    ThemeManager.init();
+    // Wait for ThemeManager to be available
+    if (window.ThemeManager) {
+      ThemeManager.init();
+    } else {
+      // Wait a bit for ThemeManager to load
+      await new Promise(resolve => {
+        const check = setInterval(() => {
+          if (window.ThemeManager) {
+            clearInterval(check);
+            ThemeManager.init();
+            resolve();
+          }
+        }, 50);
+        // Timeout after 2 seconds
+        setTimeout(() => { clearInterval(check); resolve(); }, 2000);
+      });
+    }
     bindChrome();
     initTheme();
     initResizer();

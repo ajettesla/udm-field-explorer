@@ -56,19 +56,6 @@ function wireLogin() {
   });
 }
 
-function wireAdminDashboard() {
-  wireLogin();
-  const logout = $("logout-btn");
-  if (logout) logout.addEventListener("click", () => { Auth.logout(); flash("info", "Signed out."); navigate("#/admin"); });
-
-  document.querySelectorAll("[data-atab]").forEach(tab => tab.addEventListener("click", () => { Admin.tab = tab.dataset.atab; render(); }));
-
-  if (Admin.tab === "fields") wireFieldsTab();
-  if (Admin.tab === "users") wireUsersTab();
-  if (Admin.tab === "token") wireTokenTab();
-  if (Admin.tab === "changepass") wireChangePassTab();
-}
-
 /* ---------- Fields tab ---------- */
 function renderFieldsTab() {
   if (!Auth.can("canEditFields")) return '<div class="msg err">Your role cannot edit fields.</div>';

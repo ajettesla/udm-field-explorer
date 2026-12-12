@@ -2,7 +2,7 @@
 const GitHubStore = (() => {
   const TOKEN_KEY = "udmfe.github.token";
   const owner = "ajettesla";
-  const repo = "detection-rules";
+  const repo = "udm-field-explorer";
   const branch = "main";
 
   function hasToken() { return !!sessionStorage.getItem(TOKEN_KEY); }

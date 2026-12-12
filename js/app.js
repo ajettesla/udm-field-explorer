@@ -394,6 +394,9 @@ function render() {
 (async function boot() {
   try {
     await loadData();
+    bindChrome();
+    initTheme();
+    initResizer();
     render();
   } catch (e) {
     console.error(e);

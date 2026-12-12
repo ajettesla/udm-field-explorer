@@ -411,15 +411,15 @@ function bindChrome() {
   }
 
   function openCustomThemeEditor() {
-    const modal = $("custom-theme-editor");
-    if (!modal) return;
+    const themeModal = $("custom-theme-editor");
+    if (!themeModal) return;
     // This will be handled by ThemeManager
-    ThemeManager.openCustomEditor();
+    if (window.ThemeManager) ThemeManager.openCustomEditor();
   }
 
   function closeCustomThemeEditor() {
-    const modal = $("custom-theme-editor");
-    if (modal) modal.hidden = true;
+    const themeModal = $("custom-theme-editor");
+    if (themeModal) themeModal.hidden = true;
   }
 
   if (authForm) {

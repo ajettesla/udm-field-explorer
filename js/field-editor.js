@@ -1,5 +1,5 @@
 /* field-editor.js — graphical field editor with tree + form panes */
-const FieldEditor = (() => {
+window.FieldEditor = (() => {
   const STATE_KEY = "udmfe.fieldEditor";
 
   let state = {
@@ -739,9 +739,6 @@ const FieldEditor = (() => {
   return api;
 
 })();
-
-/* Expose globally */
-window.FieldEditor = api;
 
 /* Expose state for other modules */
 window.FieldEditorState = {

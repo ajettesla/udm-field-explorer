@@ -182,6 +182,11 @@ const FieldEditor = (() => {
     return ds;
   }
 
+  function getAllPaths() {
+    const ds = getCurDataset();
+    return ds?.fields?.map(f => f.path) || [];
+  }
+
   function getChildren(parentPath) {
     const ds = getCurDataset();
     return ds?.children?.[parentPath] || [];
@@ -726,14 +731,22 @@ const FieldEditor = (() => {
 
   /* ===================== Public API ===================== */
 
-  return { init, setMode, renderTree, renderEditor, selectPath };
+  const api = { 
+    init, setMode, renderTree, renderEditor, selectPath, state,
+    persistState, getCurDataset, rebuildDataset, getAllPaths
+  };
+
+  return api;
 
 })();
+
+/* Expose globally */
+window.FieldEditor = api;
 
 /* Expose state for other modules */
 window.FieldEditorState = {
   data: {},
-  getCur: () => window.FieldEditorState.data[FieldEditor.mode]
+  getCur: () => window.FieldEditorState.data[window.FieldEditor?.mode || "event"]
 };
 
 /* Allow pure logic to be unit-tested in Node */

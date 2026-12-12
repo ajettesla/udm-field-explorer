@@ -372,13 +372,19 @@ function render() {
 
   wireRouteLinks();
 
+  const mainLayout = $("main-layout");
+  const app = $("app");
+
   if (hash === "#/" || parts[0] === "") {
-    $("app").innerHTML = "";
+    if (mainLayout) mainLayout.hidden = false;
+    if (app) { app.hidden = true; app.innerHTML = ""; }
   } else if (parts[0] === "admin") {
     if (!Auth.current()) { navigate("#/admin"); return; }
-    $("app").innerHTML = renderAdmin(); wireAdminDashboard();
+    if (mainLayout) mainLayout.hidden = true;
+    if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
   } else {
-    $("app").innerHTML = '<p class="loading">Page not found. <span class="back" data-route="#/">Home</span></p>';
+    if (mainLayout) mainLayout.hidden = true;
+    if (app) { app.hidden = false; app.innerHTML = '<p class="loading">Page not found. <span class="back" data-route="#/">Home</span></p>'; }
   }
   window.scrollTo(0, 0);
 }

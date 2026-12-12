@@ -379,7 +379,7 @@ function render() {
     if (mainLayout) mainLayout.hidden = false;
     if (app) { app.hidden = true; app.innerHTML = ""; }
   } else if (parts[0] === "admin") {
-    if (!Auth.current()) { navigate("#/admin"); return; }
+    if (!Auth.current()) { navigate("#/"); return; }
     if (mainLayout) mainLayout.hidden = true;
     if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
   } else {

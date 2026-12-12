@@ -122,6 +122,10 @@ async function loadData() {
   renderTree();
   renderCommon();
   renderFooter();
+
+  // Enable Graph tab now that entity data is loaded
+  const entTab = $("tab-entity");
+  if (entTab) { entTab.disabled = false; entTab.title = ""; }
 }
 
 function loadDataset(mode, json) {

@@ -261,6 +261,36 @@ window.FieldEditor = (() => {
       row.innerHTML = `${caret}<span class="tree-name">${escHtml(f.name)}</span>${typeTag}${kindBadge}${commonBadge}`;
       li.appendChild(row);
 
+      // Drag and drop for reordering
+      row.draggable = true;
+      row.addEventListener("dragstart", e => {
+        e.dataTransfer.setData("text/plain", f.path);
+        e.dataTransfer.effectAllowed = "move";
+        row.classList.add("dragging");
+        e.dataTransfer.setDragImage(row, 0, 0);
+      });
+      row.addEventListener("dragend", e => {
+        row.classList.remove("dragging");
+      });
+      row.addEventListener("dragover", e => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        row.classList.add("drag-over");
+      });
+      row.addEventListener("dragleave", e => {
+        row.classList.remove("drag-over");
+      });
+      row.addEventListener("drop", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        row.classList.remove("drag-over");
+        const targetPath = f.path;
+        const sourcePath = e.dataTransfer.getData("text/plain");
+        if (sourcePath && sourcePath !== targetPath) {
+          moveField(sourcePath, targetPath);
+        }
+      });
+
       // Right-click context menu
       row.addEventListener("contextmenu", e => {
         e.preventDefault();
@@ -505,6 +535,240 @@ window.FieldEditor = (() => {
     };
   }
 
+  function moveField(sourcePath, targetPath) {
+    const ds = getCurDataset();
+    if (!ds) return;
+
+    const sourceField = ds.byPath[sourcePath];
+    const targetField = ds.byPath[targetPath];
+    if (!sourceField || !targetField) return;
+
+    // Don't allow moving a parent into its own child
+    if (targetPath.startsWith(sourcePath + ".")) {
+      Toast.err("Cannot move a parent into its own child");
+      return;
+    }
+
+    // Determine new parent path
+    const targetHasChildren = hasChildren(targetPath);
+    const newParentPath = targetHasChildren ? targetPath : getParentPath(targetPath);
+    
+    // Calculate new path for source field
+    const oldPath = sourcePath;
+    const sourceName = sourceField.name;
+    const newPath = newParentPath ? `${newParentPath}.${sourceField.name}` : sourceField.name;
+
+    // Check if new path already exists (and isn't the same field)
+    if (ds.byPath[newPath] && newPath !== sourcePath) {
+      Toast.err("Field already exists at target location");
+      return;
+    }
+
+    // Update field
+    const field = ds.byPath[sourcePath];
+    const oldPath = sourcePath;
+    field.parentPath = newParentPath || "";
+    field.path = newPath;
+
+    // Update children paths
+    updateChildrenPaths(ds, oldPath, newPath);
+    rebuildDataset(ds);
+    state.isDirty = true;
+    renderTree();
+    selectPath(newPath);
+    Toast.ok(`Moved ${sourceField.name} under ${targetField.name}`);
+  }
+
+  // Field templates configuration
+  const FIELD_TEMPLATES = {
+    "network.http": {
+      type: "string",
+      kind: "url",
+      category: "Network",
+      description: "HTTP request/response details",
+      examples: ["GET /api/users HTTP/1.1", "POST /login HTTP/2"],
+      aliases: ["http.request", "http.response"]
+    },
+    "network.dns": {
+      type: "string",
+      kind: "dns",
+      category: "Network",
+      description: "DNS query/response details",
+      examples: ["A example.com", "AAAA example.com"],
+      aliases: ["dns.query", "dns.response"]
+    },
+    "user.login": {
+      type: "string",
+      kind: "username",
+      category: "Identity",
+      description: "User login event",
+      examples: ["john.doe", "jane.smith@company.com"],
+      aliases: ["auth.login", "user.auth"]
+    },
+    "user.logout": {
+      type: "string",
+      kind: "username",
+      category: "Identity",
+      description: "User logout event",
+      examples: ["john.doe", "session.end"],
+      aliases: ["auth.logout", "session.end"]
+    },
+    "process.launch": {
+      type: "string",
+      kind: "path",
+      category: "Process",
+      description: "Process launch event",
+      examples: ["C:\\Windows\\System32\\cmd.exe", "/bin/bash"],
+      aliases: ["proc.launch", "process.start"]
+    },
+    "file.create": {
+      type: "string",
+      kind: "path",
+      category: "File",
+      description: "File creation event",
+      examples: ["C:\\Users\\user\\document.pdf", "/home/user/file.txt"],
+      aliases: ["file.create", "fs.create"]
+    },
+    "file.delete": {
+      type: "string",
+      kind: "path",
+      category: "File",
+      description: "File deletion event",
+      examples: ["C:\\Temp\\malware.exe", "/tmp/suspicious.sh"],
+      aliases: ["file.delete", "fs.delete"]
+    },
+    "file.modify": {
+      type: "string",
+      kind: "path",
+      category: "File",
+      description: "File modification event",
+      examples: ["C:\\Windows\\System32\\drivers\\etc\\hosts", "/etc/passwd"],
+      aliases: ["file.modify", "fs.modify"]
+    },
+    "registry.set": {
+      type: "string",
+      kind: "registry",
+      category: "Registry",
+      description: "Registry key/value set",
+      examples: ["HKLM\\Software\\Microsoft\\Windows\\Run\\malware", "HKCU\\Software\\Run"],
+      aliases: ["reg.set", "registry.set"]
+    },
+    "registry.delete": {
+      type: "string",
+      kind: "registry",
+      category: "Registry",
+      description: "Registry key/value deleted",
+      examples: ["HKLM\\Software\\BadApp", "HKCU\\Software\\Malware"],
+      aliases: ["reg.delete", "registry.delete"]
+    },
+    "scheduled.task": {
+      type: "string",
+      kind: "identifier",
+      category: "Scheduled Task",
+      description: "Scheduled task creation/modification",
+      examples: ["\\Microsoft\\Windows\\Defrag", "CustomTask"],
+      aliases: ["task.create", "task.modify"]
+    },
+    "service.install": {
+      type: "string",
+      kind: "identifier",
+      category: "Service",
+      description: "Service installation",
+      examples: ["MalwareService", "Windows Update Service"],
+      aliases: ["service.install", "svc.create"]
+    },
+    "dll.load": {
+      type: "string",
+      kind: "path",
+      category: "Module",
+      description: "DLL/Module load event",
+      examples: ["C:\\Windows\\System32\\kernel32.dll", "/lib/x86_64-linux-gnu/libc.so.6"],
+      aliases: ["module.load", "dll.load"]
+    },
+    "registry.disable": {
+      type: "string",
+      kind: "registry",
+      category: "Registry",
+      description: "Security feature disabled via registry",
+      examples: ["HKLM\\Software\\Policies\\Microsoft\\Windows Defender\\DisableAntiSpyware=1"],
+      aliases: ["security.disable", "defender.disable"]
+    }
+  };
+
+  function applyFieldTemplate() {
+    const select = document.getElementById("f-template");
+    if (!select) return;
+    
+    const templateKey = select.value;
+    if (!templateKey || !FIELD_TEMPLATES[templateKey]) return;
+
+    const template = FIELD_TEMPLATES[templateKey];
+    
+    // Fill form fields
+    document.getElementById("f-type").value = template.type || "";
+    document.getElementById("f-kind").value = template.kind || "";
+    document.getElementById("f-category").value = template.category || "";
+    document.getElementById("f-desc").value = template.description || "";
+    
+    // Fill examples
+    const examplesContainer = document.getElementById("examples-container");
+    if (examplesContainer && template.examples) {
+      const examplesHtml = template.examples.map((e, i) => `
+        <div class="list-input-row">
+          <input type="text" value="${escHtml(e)}" data-example-idx="${i}" placeholder="Example value ${i + 1}" />
+          <button type="button" class="btn danger btn-sm" data-del-example="${i}">×</button>
+        </div>
+      `).join("") + `
+        <div class="list-input-row">
+          <input type="text" data-example-idx="new" placeholder="Add another example..." />
+          <button type="button" class="btn secondary btn-sm" id="add-example">+</button>
+        </div>
+      `;
+      examplesContainer.innerHTML = examplesHtml;
+    }
+    
+    // Fill aliases
+    const aliasesContainer = document.getElementById("aliases-container");
+    if (aliasesContainer && template.aliases) {
+      const aliasesHtml = template.aliases.map((a, i) => `
+        <div class="list-input-row">
+          <input type="text" value="${escHtml(a)}" data-alias-idx="${i}" placeholder="Alias ${i + 1}" />
+          <button type="button" class="btn danger btn-sm" data-del-alias="${i}">×</button>
+        </div>
+      `).join("") + `
+        <div class="list-input-row">
+          <input type="text" data-alias-idx="new" placeholder="Add another alias..." />
+          <button type="button" class="btn secondary btn-sm" id="add-alias">+</button>
+        </div>
+      `;
+      aliasesContainer.innerHTML = aliasesHtml;
+    }
+    
+    // Update kind select if it exists
+    const kindSelect = document.getElementById("f-kind");
+    if (kindSelect) {
+      kindSelect.value = template.kind || "";
+    }
+    
+    // Update type select
+    const typeSelect = document.getElementById("f-type");
+    if (typeSelect) {
+      typeSelect.value = template.type || "";
+    }
+    
+    // Update parser path preview
+    updateParserPathPreview();
+    
+    // Mark as dirty
+    state.isDirty = true;
+    updateSaveButtonState();
+    
+    // Reset template selector
+    document.getElementById("f-template").value = "";
+    
+    Toast.ok("Template applied — review and save");
+  }
+
   /* ===================== Editor Rendering ===================== */
 
   function renderEditor() {
@@ -602,6 +866,30 @@ window.FieldEditor = (() => {
           <div class="field-group">
             <label>Kind (semantic tag)</label>
             <select id="f-kind">${kindOpts}</select>
+          </div>
+        </div>
+
+
+        <div class="field-row single">
+          <div class="field-group">
+            <label>Field Template</label>
+            <select id="f-template">
+              <option value="">— Select a template —</option>
+              <option value="network.http">Network HTTP Request</option>
+              <option value="network.dns">Network DNS Query</option>
+              <option value="user.login">User Login</option>
+              <option value="user.logout">User Logout</option>
+              <option value="process.launch">Process Launch</option>
+              <option value="file.create">File Creation</option>
+              <option value="file.delete">File Deletion</option>
+              <option value="file.modify">File Modification</option>
+              <option value="registry.set">Registry Set</option>
+              <option value="registry.delete">Registry Delete</option>
+              <option value="scheduled.task">Scheduled Task</option>
+              <option value="service.install">Service Installation</option>
+              <option value="dll.load">DLL Load</option>
+              <option value="registry.disable">Registry Disable</option>
+            </select>
           </div>
         </div>
 
@@ -729,9 +1017,15 @@ window.FieldEditor = (() => {
       delBtn.addEventListener("click", deleteField);
     }
 
-    // Input changes for parser path preview
-    const inputs = editorEl?.querySelectorAll("#f-name, #f-parent");
-    inputs?.forEach(input => input.addEventListener("input", updateParserPathPreview));
+  // Input changes for parser path preview
+  const inputs = editorEl?.querySelectorAll("#f-name, #f-parent");
+  inputs?.forEach(input => input.addEventListener("input", updateParserPathPreview));
+
+  // Field template dropdown
+  const templateSelect = editorEl?.querySelector("#f-template");
+  if (templateSelect) {
+    templateSelect.addEventListener("change", applyFieldTemplate);
+  }
   }
 
   function updateParserPathPreview() {

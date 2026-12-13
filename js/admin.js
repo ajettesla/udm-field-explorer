@@ -11,13 +11,32 @@ function renderAdmin() {
     <div class="panel admin-panel">
       <div class="admin-header">
         <h1>Admin <span class="repo-badge">${escHtml(repoInfo.owner)}/${escHtml(repoInfo.repo)}</span></h1>
-        <div class="msg ${hasToken ? "ok" : "info"}">${hasToken ? "✓ Token active — commits will not prompt for auth." : "ℹ No token set — you will be asked for it when you commit."}</div>
       </div>
-      <div class="admin-hub">
-        <p>The UDM field schema is managed in the <b>Field Editor</b> — a separate workspace with its own
-           field tree, editor form, and a pending-changes preview. Nothing is pushed to GitHub until you
-           explicitly click <b>Commit</b>.</p>
-        <button class="btn primary" id="open-editor-btn" type="button">Open Field Editor →</button>
+
+      <div class="admin-cards">
+        <div class="admin-card">
+          <h2>GitHub Token</h2>
+          <p class="admin-card-desc">A fine-grained Personal Access Token with <b>Contents: Read &amp; Write</b>
+             access to this repo. It is only needed when you <b>Commit</b> schema changes — editing and
+             saving locally never asks for it. Stored in this browser session only.</p>
+          <div class="token-status ${hasToken ? "ok" : "warn"}">
+            ${hasToken ? "✓ Token set — commits will not prompt for auth." : "✗ No token set — you will be asked when you commit."}
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="set-token-btn" type="button">${hasToken ? "Change Token" : "Set Token"}</button>
+            ${hasToken ? '<button class="btn secondary" id="clear-token-btn" type="button">Clear Token</button>' : ""}
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <h2>Field Editor</h2>
+          <p class="admin-card-desc">Manage the UDM field schema in a dedicated workspace: field tree,
+             edit form, and a pending-changes preview. Changes are saved locally first and only pushed
+             to GitHub when you explicitly click <b>Commit</b>.</p>
+          <div class="btn-row">
+            <button class="btn primary" id="open-editor-btn" type="button">Open Field Editor →</button>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -26,21 +45,39 @@ function renderAdmin() {
 function wireAdminDashboard() {
   const openBtn = $("open-editor-btn");
   if (openBtn) openBtn.onclick = () => navigate("#/editor");
+
+  const setTok = $("set-token-btn");
+  if (setTok) setTok.onclick = () => window.openAuthModal?.(() => render());
+
+  const clearTok = $("clear-token-btn");
+  if (clearTok) clearTok.onclick = () => {
+    GitHubStore.clearToken?.();
+    Toast.info("Token cleared");
+    render();
+  };
 }
 
 /* ===================== Field Editor Workspace (#/editor) ===================== */
 
 function renderEditorWorkspace() {
+  const hasToken = !!(window.GitHubStore?.hasToken?.());
+
   return `
     <div class="panel admin-panel editor-workspace">
-      <div class="admin-header">
-        <h1>Field Editor <span class="repo-badge">UDM schema</span></h1>
-        <div class="msg info">Changes are saved locally first — commit pushes them to GitHub.</div>
+      <!-- Workspace header bar -->
+      <div class="workspace-bar">
+        <button class="tool-btn" id="back-to-explorer-btn" type="button" title="Back to the explorer view">← Explorer</button>
+        <h1 class="workspace-title">Field Editor</h1>
+        <button class="token-chip ${hasToken ? "ok" : "warn"}" id="editor-token-chip" type="button"
+                title="${hasToken ? "Token set — click to change" : "No token set — click to set one (needed only for commit)"}">
+          ${hasToken ? "🔑 Token set" : "🔒 Set token"}
+        </button>
       </div>
 
       <div class="admin-split">
         <!-- Left Pane: Field Tree + Pending Changes Preview -->
         <div class="field-tree-pane">
+          <div class="pane-header">Field Tree</div>
           <div class="tree-toolbar">
             <input type="search" id="tree-search" placeholder="Filter fields..." aria-label="Filter field tree">
             <div class="tree-actions">
@@ -60,15 +97,29 @@ function renderEditorWorkspace() {
         </div>
       </div>
 
-      <div class="btn-row" style="margin-top:16px;padding:0 12px;">
+      <div class="btn-row workspace-footer" style="padding:12px;">
         <button class="btn primary" id="new-field-btn" type="button">+ New Field</button>
-        <span class="field-hint" id="save-hint" style="margin-left:auto;"></span>
+        <span class="field-hint" id="save-hint" style="margin-left:auto;">Save stores locally · Commit pushes to GitHub</span>
       </div>
     </div>
   `;
 }
 
 function wireEditorWorkspace() {
+  // Workspace header
+  const backBtn = $("back-to-explorer-btn");
+  if (backBtn) backBtn.onclick = () => navigate("#/");
+
+  const tokenChip = $("editor-token-chip");
+  if (tokenChip) tokenChip.onclick = () => window.openAuthModal?.(() => {
+    const chip = $("editor-token-chip");
+    if (chip) {
+      chip.className = "token-chip ok";
+      chip.textContent = "🔑 Token set";
+      chip.title = "Token set — click to change";
+    }
+  });
+
   // Tree toolbar
   const expandAll = $("expand-all");
   const collapseAll = $("collapse-all");

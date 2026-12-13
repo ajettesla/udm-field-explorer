@@ -919,3 +919,41 @@ h2 { margin: 24px 0 10px; font-size: 1.2rem; }
 .change-modified { background: rgba(234, 179, 8, .18); color: #eab308; }
 .change-deleted { background: rgba(248, 113, 113, .18); color: #f87171; }
 .change-moved { background: rgba(99, 102, 241, .18); color: #818cf8; }
+
+/* ===================== Editor Workspace (v2) ===================== */
+
+.editor-workspace { border-top: 3px solid var(--accent); }
+
+/* Workspace top bar */
+.workspace-bar { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.workspace-title { font-size: 1.25rem; font-weight: 700; margin: 0; flex: 1; }
+
+/* Token chip */
+.token-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg); font-size: .82rem; cursor: pointer; transition: border-color .15s; }
+.token-chip:hover { border-color: var(--accent); }
+.token-chip.ok { border-color: rgba(34,197,94,.5); color: #22c55e; }
+.token-chip.warn { border-color: rgba(234,179,8,.5); color: #eab308; }
+
+/* Pane headers — make each pane read as a distinct workspace region */
+.pane-header { padding: 10px 14px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--card); border-bottom: 1px solid var(--border); }
+.field-tree-pane { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.field-editor-pane { border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); }
+
+/* Sticky Save/Commit action bar inside the editor form */
+.editor-workspace .field-editor-pane .btn-row { position: sticky; bottom: -24px; background: var(--bg-elev); padding: 14px 0 6px; border-top: 1px solid var(--border); margin-top: 20px; z-index: 5; }
+
+/* Changes preview header with discard button */
+.changes-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.changes-discard { padding: 3px 10px; font-size: .72rem; }
+
+/* Admin hub cards */
+.admin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-top: 8px; }
+.admin-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.admin-card h2 { margin: 0; font-size: 1.05rem; }
+.admin-card-desc { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.55; }
+.token-status { font-size: .85rem; padding: 8px 12px; border-radius: 6px; }
+.token-status.ok { background: rgba(34,197,94,.12); color: #22c55e; }
+.token-status.warn { background: rgba(234,179,8,.12); color: #eab308; }
+
+/* Workspace footer hint */
+.workspace-footer { border-top: 1px solid var(--border); }

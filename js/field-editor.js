@@ -168,6 +168,14 @@ window.FieldEditor = (() => {
       });
     }
 
+    // Discard button in the pending-changes preview
+    const changesEl = $("changes-preview");
+    if (changesEl) {
+      changesEl.addEventListener("click", e => {
+        if (e.target.closest("#discard-changes-btn")) discardChanges();
+      });
+    }
+
     // Form inputs - mark dirty
     if (editorEl) {
       editorEl.addEventListener("input", e => {
@@ -1171,9 +1179,33 @@ window.FieldEditor = (() => {
 
     el.hidden = false;
     el.innerHTML = `
-      <div class="changes-header">Pending Changes (${changes.size})</div>
+      <div class="changes-header">
+        <span>Pending Changes (${changes.size})</span>
+        <button type="button" class="tool-btn changes-discard" id="discard-changes-btn" title="Discard all pending changes and restore the last committed schema">Discard All</button>
+      </div>
       <div class="changes-list">${rows.join("")}</div>
     `;
+  }
+
+  function discardChanges() {
+    const ds = getCurDataset();
+    if (!ds) return;
+    if (!confirm("Discard all pending changes? The schema will be restored to the last committed version.")) return;
+
+    try {
+      if (ds.pristine) {
+        ds.fields = JSON.parse(ds.pristine);
+      }
+    } catch {
+      Toast.err("Could not restore committed schema");
+      return;
+    }
+    rebuildDataset(ds);
+    state.selectedPath = null;
+    clearPendingChanges();
+    renderTree();
+    renderEditor();
+    Toast.ok("All pending changes discarded");
   }
 
   /* ===================== Save / Delete / Duplicate ===================== */
@@ -1430,7 +1462,7 @@ window.FieldEditor = (() => {
   const api = { 
     init, setMode, renderTree, renderEditor, selectPath, state,
     persistState, getCurDataset, rebuildDataset, getAllPaths,
-    markChanged, saveDraft, commitChanges, renderChangesPreview
+    markChanged, saveDraft, commitChanges, renderChangesPreview, discardChanges
   };
 
   return api;

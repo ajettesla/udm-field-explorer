@@ -130,6 +130,8 @@ function loadDataset(mode, json) {
   ds.fields = built.fields; ds.byPath = {}; ds.children = {};
   ds.fields.forEach(f => { ds.byPath[f.path] = f; (ds.children[f.parentPath] = ds.children[f.parentPath] || []).push(f); });
   ds.loaded = true;
+  // Snapshot of the committed schema, used by the editor's "Discard All"
+  ds.pristine = JSON.stringify(ds.fields);
   if (built.warnings.length) built.warnings.forEach(w => console.warn(mode + " dataset:", w));
 }
 

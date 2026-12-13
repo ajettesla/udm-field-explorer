@@ -261,6 +261,20 @@ window.FieldEditor = (() => {
       row.innerHTML = `${caret}<span class="tree-name">${escHtml(f.name)}</span>${typeTag}${kindBadge}${commonBadge}`;
       li.appendChild(row);
 
+      // Right-click context menu
+      row.addEventListener("contextmenu", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        showContextMenu(e.clientX, e.clientY, f.path);
+      });
+
+      // Double-click to rename
+      row.addEventListener("dblclick", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        startInlineRename(f.path, row);
+      });
+
       if (hasKids) {
         const childUl = buildTreeNode(f.path, depth + 1);
         childUl.hidden = !isExpanded;
@@ -305,6 +319,190 @@ window.FieldEditor = (() => {
   function focusEditor() {
     const firstInput = editorEl?.querySelector("input, select, textarea");
     if (firstInput) firstInput.focus();
+  }
+
+  /* ===================== Tree Context Menu & Inline Rename ===================== */
+
+  let contextMenuEl = null;
+
+  function showContextMenu(x, y, path) {
+    // Remove existing context menu
+    if (contextMenuEl) contextMenuEl.remove();
+
+    const ds = getCurDataset();
+    const field = ds?.byPath?.[path];
+    if (!field) return;
+
+    const hasChildren = hasChildren(path);
+    const isExpanded = state.expandedPaths.has(path);
+
+    contextMenuEl = document.createElement("div");
+    contextMenuEl.className = "field-context-menu";
+    contextMenuEl.style.cssText = `
+      position: fixed; top: ${y}px; left: ${x}px; z-index: 10000;
+      background: var(--bg-elev); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 0; min-width: 200px;
+      box-shadow: var(--shadow); animation: fadeIn 0.1s ease;
+    `;
+
+    const items = [
+      { label: "➕ Add child field", action: () => addChildField(path) },
+      { label: "✏️ Rename", action: () => startInlineRename(path) },
+      { label: isExpanded ? "📁 Collapse" : "📂 Expand", action: () => toggleExpanded(path) },
+      { label: "📋 Duplicate", action: () => duplicateField(path) },
+      { label: "📋 Copy path", action: () => copyPathToClipboard(path) },
+      { type: "separator" },
+      { label: "🗑 Delete", action: () => deleteFieldByPath(path), danger: true },
+    ];
+
+    contextMenuEl.innerHTML = items.map(item => {
+      if (item.type === "separator") return '<div class="context-menu-separator" style="height:1px;background:var(--border);margin:4px 0;"></div>';
+      return `<div class="context-menu-item${item.danger ? " danger" : ""}" style="padding:10px 16px;cursor:pointer;${item.danger ? "color:var(--danger);" : ""}">${item.label}</div>`;
+    }).join("");
+
+    contextMenuEl.querySelectorAll(".context-menu-item").forEach((el, i) => {
+      const item = items[i];
+      if (item.type === "separator") return;
+      el.addEventListener("click", () => {
+        contextMenuEl.remove();
+        contextMenuEl = null;
+        item.action();
+      });
+    });
+
+    document.body.appendChild(contextMenuEl);
+
+    // Close on outside click
+    const closeMenu = e => {
+      if (contextMenuEl && !contextMenuEl.contains(e.target)) {
+        contextMenuEl.remove();
+        contextMenuEl = null;
+        document.removeEventListener("click", closeMenu);
+      }
+    };
+    setTimeout(() => document.addEventListener("click", closeMenu), 0);
+  }
+
+  function addChildField(parentPath) {
+    const ds = getCurDataset();
+    if (!ds) return;
+
+    let name = "new_field";
+    let counter = 1;
+    while (ds.byPath[`${parentPath}.${name}`] || ds.byPath[name]) name = "new_field_" + counter++;
+
+    const newField = {
+      name, path: `${parentPath}.${name}`, type: "string", repeated: false,
+      kind: "", category: "", description: "",
+      examples: [], aliases: [], parentPath, hasChildren: false
+    };
+    ds.fields.push(newField);
+    rebuildDataset(ds);
+    state.isDirty = true;
+    renderTree();
+    selectPath(newField.path);
+    Toast.info("Child field created — fill in details and save");
+  }
+
+  function deleteFieldByPath(path) {
+    // Temporarily select the path to use existing delete logic
+    const prevSelected = state.selectedPath;
+    state.selectedPath = path;
+    deleteField();
+    state.selectedPath = prevSelected;
+  }
+
+  function copyPathToClipboard(path) {
+    navigator.clipboard.writeText(path).then(() => {
+      Toast.ok(`Copied: ${path}`);
+    }).catch(() => Toast.err("Failed to copy path"));
+  }
+
+  let renameInput = null;
+
+  function startInlineRename(path, row) {
+    if (renameInput) return;
+
+    const ds = getCurDataset();
+    const field = ds?.byPath?.[path];
+    if (!field) return;
+
+    const nameSpan = row.querySelector(".tree-name");
+    if (!nameSpan) return;
+
+    const currentName = field.name;
+    nameSpan.style.display = "none";
+
+    renameInput = document.createElement("input");
+    renameInput.type = "text";
+    renameInput.value = currentName;
+    renameInput.style.cssText = `
+      padding: 2px 6px; border: 1px solid var(--accent); border-radius: 3px;
+      font: inherit; font-size: .9rem; width: 100%; box-sizing: border-box;
+    `;
+    nameSpan.parentNode.insertBefore(renameInput, nameSpan.nextSibling);
+    renameInput.focus();
+    renameInput.select();
+
+    const finishRename = () => {
+      if (!renameInput) return;
+      const newName = renameInput.value.trim();
+      renameInput.remove();
+      renameInput = null;
+      nameSpan.style.display = "";
+
+      if (newName && newName !== currentName) {
+        const ds = getCurDataset();
+        if (ds.byPath[path]) {
+          // Rename the field
+          const parentPath = getParentPath(path);
+          const newPath = parentPath ? `${parentPath}.${newName}` : newName;
+          if (ds.byPath[newPath] && newPath !== path) {
+            Toast.err("Field already exists at this path");
+            nameSpan.textContent = currentName;
+            return;
+          }
+          // Update field name and path
+          const field = ds.byPath[path];
+          const oldPath = path;
+          field.name = newName;
+          field.path = newPath;
+          // Update children paths
+          updateChildrenPaths(ds, oldPath, newPath);
+          rebuildDataset(ds);
+          state.isDirty = true;
+          renderTree();
+          selectPath(newPath);
+          Toast.ok(`Field renamed to ${newName}`);
+        } else {
+          nameSpan.textContent = currentName;
+        }
+      } else {
+        nameSpan.textContent = currentName;
+      }
+    };
+
+    renameInput.addEventListener("blur", finishRename);
+    renameInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") finishRename();
+      if (e.key === "Escape") {
+        renameInput.remove();
+        renameInput = null;
+        nameSpan.style.display = "";
+      }
+    });
+  }
+
+  function updateChildrenPaths(ds, oldPath, newPath) {
+    const prefix = oldPath + ".";
+    ds.fields.forEach(f => {
+      if (f.path.startsWith(prefix)) {
+        f.path = newPath + f.path.slice(oldPath.length);
+        if (f.parentPath.startsWith(prefix)) {
+          f.parentPath = newPath + f.parentPath.slice(oldPath.length);
+        }
+      });
+    };
   }
 
   /* ===================== Editor Rendering ===================== */
@@ -616,6 +814,33 @@ window.FieldEditor = (() => {
     if (!state.selectedPath) return;
     const ds = getCurDataset();
     const field = ds.byPath[state.selectedPath];
+    if (!field) return;
+
+    let newName = field.name + "_copy";
+    let newPath = field.parentPath ? field.parentPath + "." + newName : newName;
+    let counter = 1;
+    while (ds.byPath[newPath]) {
+      newName = field.name + "_copy" + counter++;
+      newPath = field.parentPath ? field.parentPath + "." + newName : newName;
+    }
+
+    const newField = { ...field, name: newName, path: newPath, hasChildren: false };
+    ds.fields.push(newField);
+    rebuildDataset(ds);
+    state.isDirty = true;
+    renderTree();
+    selectPath(newPath);
+    Toast.ok("Field duplicated");
+    try {
+      await commitToGitHub(newName, "Duplicate");
+    } catch (e) {
+      // Error already handled in commitToGitHub
+    }
+  }
+
+  async function duplicateFieldByPath(path) {
+    const ds = getCurDataset();
+    const field = ds.byPath[path];
     if (!field) return;
 
     let newName = field.name + "_copy";

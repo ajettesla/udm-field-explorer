@@ -70,7 +70,10 @@ function initFieldsTab() {
   if (collapseAll) collapseAll.onclick = () => { FieldEditor.state.expandedPaths.clear(); FieldEditor.persistState(); FieldEditor.renderTree(); };
 
   // Re-initialize FieldEditor with current DOM
-  FieldEditor.init();
+  // Use requestAnimationFrame to ensure DOM is ready
+  requestAnimationFrame(() => {
+    FieldEditor.init();
+  });
 }
 
 function getAllPaths() {

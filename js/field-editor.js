@@ -1,4 +1,4 @@
-/* field-editor.js — graphical field editor with tree + form panes */
+/* field-editor.js -- graphical field editor with tree + form panes */
 window.FieldEditor = (() => {
   const STATE_KEY = "udmfe.fieldEditor";
 
@@ -8,7 +8,8 @@ window.FieldEditor = (() => {
     expandedPaths: new Set(),
     selectedPath: null,
     showCommonOnly: false,
-    isDirty: false
+    isDirty: false,
+    modifiedPaths: new Set()
   };
 
   let saveBtn = null;
@@ -254,8 +255,8 @@ window.FieldEditor = (() => {
       row.dataset.path = f.path;
 
       const kindBadge = f.kind ? `<span class="kind-badge">${escHtml(f.kind)}</span>` : "";
-      const commonBadge = isCommon(f.path) ? '<span class="common-badge" title="Common field">★</span>' : "";
-      const caret = hasKids ? `<span class="tree-caret" aria-expanded="${isExpanded}">${isExpanded ? "▼" : "▶"}</span>` : '<span class="tree-caret empty"></span>';
+      const commonBadge = isCommon(f.path) ? '<span class="common-badge" title="Common field">*</span>' : "";
+      const caret = hasKids ? `<span class="tree-caret" aria-expanded="${isExpanded}">${isExpanded ? "v" : ">"}</span>` : '<span class="tree-caret empty"></span>';
       const typeTag = `<span class="tree-type ${typeClass(f.type)}">${escHtml(treeTag(f))}</span>`;
 
       row.innerHTML = `${caret}<span class="tree-name">${escHtml(f.name)}</span>${typeTag}${kindBadge}${commonBadge}`;
@@ -376,13 +377,13 @@ window.FieldEditor = (() => {
     `;
 
     const items = [
-      { label: "➕ Add child field", action: () => addChildField(path) },
-      { label: "✏️ Rename", action: () => startInlineRename(path) },
-      { label: isExpanded ? "📁 Collapse" : "📂 Expand", action: () => toggleExpanded(path) },
-      { label: "📋 Duplicate", action: () => duplicateField(path) },
-      { label: "📋 Copy path", action: () => copyPathToClipboard(path) },
+      { label: "[+] Add child field", action: () => addChildField(path) },
+      { label: "?? Rename", action: () => startInlineRename(path) },
+      { label: isExpanded ? "[FOLDER] Collapse" : "? Expand", action: () => toggleExpanded(path) },
+      { label: "[COPY] Duplicate", action: () => duplicateField(path) },
+      { label: "[COPY] Copy path", action: () => copyPathToClipboard(path) },
       { type: "separator" },
-      { label: "🗑 Delete", action: () => deleteFieldByPath(path), danger: true },
+      { label: "[DELETE] Delete", action: () => deleteFieldByPath(path), danger: true },
     ];
 
     contextMenuEl.innerHTML = items.map(item => {
@@ -431,7 +432,7 @@ window.FieldEditor = (() => {
     state.isDirty = true;
     renderTree();
     selectPath(newField.path);
-    Toast.info("Child field created — fill in details and save");
+    Toast.info("Child field created -- fill in details and save");
   }
 
   function deleteFieldByPath(path) {
@@ -531,8 +532,8 @@ window.FieldEditor = (() => {
         if (f.parentPath.startsWith(prefix)) {
           f.parentPath = newPath + f.parentPath.slice(oldPath.length);
         }
-      });
-    };
+      }
+    });
   }
 
   function moveField(sourcePath, targetPath) {
@@ -565,10 +566,8 @@ window.FieldEditor = (() => {
     }
 
     // Update field
-    const field = ds.byPath[sourcePath];
-    const oldPath = sourcePath;
-    field.parentPath = newParentPath || "";
-    field.path = newPath;
+    sourceField.parentPath = newParentPath || "";
+    sourceField.path = newPath;
 
     // Update children paths
     updateChildrenPaths(ds, oldPath, newPath);
@@ -716,7 +715,7 @@ window.FieldEditor = (() => {
       const examplesHtml = template.examples.map((e, i) => `
         <div class="list-input-row">
           <input type="text" value="${escHtml(e)}" data-example-idx="${i}" placeholder="Example value ${i + 1}" />
-          <button type="button" class="btn danger btn-sm" data-del-example="${i}">×</button>
+          <button type="button" class="btn danger btn-sm" data-del-example="${i}">?</button>
         </div>
       `).join("") + `
         <div class="list-input-row">
@@ -733,7 +732,7 @@ window.FieldEditor = (() => {
       const aliasesHtml = template.aliases.map((a, i) => `
         <div class="list-input-row">
           <input type="text" value="${escHtml(a)}" data-alias-idx="${i}" placeholder="Alias ${i + 1}" />
-          <button type="button" class="btn danger btn-sm" data-del-alias="${i}">×</button>
+          <button type="button" class="btn danger btn-sm" data-del-alias="${i}">?</button>
         </div>
       `).join("") + `
         <div class="list-input-row">
@@ -766,7 +765,7 @@ window.FieldEditor = (() => {
     // Reset template selector
     document.getElementById("f-template").value = "";
     
-    Toast.ok("Template applied — review and save");
+    Toast.ok("Template applied -- review and save");
   }
 
   /* ===================== Editor Rendering ===================== */
@@ -801,7 +800,7 @@ window.FieldEditor = (() => {
     const examplesHtml = field.examples.map((e, i) => `
       <div class="list-input-row">
         <input type="text" value="${escHtml(e)}" data-example-idx="${i}" placeholder="Example value ${i + 1}" />
-        <button type="button" class="btn danger btn-sm" data-del-example="${i}">×</button>
+        <button type="button" class="btn danger btn-sm" data-del-example="${i}">?</button>
       </div>
     `).join("") + `
       <div class="list-input-row">
@@ -813,7 +812,7 @@ window.FieldEditor = (() => {
     const aliasesHtml = field.aliases.map((a, i) => `
       <div class="list-input-row">
         <input type="text" value="${escHtml(a)}" data-alias-idx="${i}" placeholder="Alias ${i + 1}" />
-        <button type="button" class="btn danger btn-sm" data-del-alias="${i}">×</button>
+        <button type="button" class="btn danger btn-sm" data-del-alias="${i}">?</button>
       </div>
     `).join("") + `
       <div class="list-input-row">
@@ -828,8 +827,8 @@ window.FieldEditor = (() => {
       <div class="editor-header">
         <h2 class="editor-title">Edit: ${escHtml(field.name)}</h2>
         <div class="editor-actions">
-          <button class="btn secondary" id="duplicate-field" title="Duplicate field">📋 Duplicate</button>
-          <button class="btn danger" id="delete-field" title="Delete field">🗑 Delete</button>
+          <button class="btn secondary" id="duplicate-field" title="Duplicate field">[COPY] Duplicate</button>
+          <button class="btn danger" id="delete-field" title="Delete field">[DELETE] Delete</button>
         </div>
       </div>
       <form id="field-form">
@@ -839,7 +838,7 @@ window.FieldEditor = (() => {
         <div class="field-row single">
           <div class="field-group">
             <label>Field Name</label>
-            <input id="f-name" type="text" value="${escHtml(field.name)}" readonly required />
+            <input id="f-name" type="text" value="${escHtml(field.name)}" required />
             <span class="field-hint">Path: ${escHtml(field.path)}</span>
           </div>
         </div>
@@ -874,7 +873,7 @@ window.FieldEditor = (() => {
           <div class="field-group">
             <label>Field Template</label>
             <select id="f-template">
-              <option value="">— Select a template —</option>
+              <option value="">-- Select a template --</option>
               <option value="network.http">Network HTTP Request</option>
               <option value="network.dns">Network DNS Query</option>
               <option value="user.login">User Login</option>
@@ -964,7 +963,7 @@ window.FieldEditor = (() => {
           const idx = examplesContainer.querySelectorAll("[data-example-idx]").length;
           const div = document.createElement("div");
           div.className = "list-input-row";
-          div.innerHTML = `<input type="text" data-example-idx="${idx}" placeholder="Example value ${idx + 1}" /><button type="button" class="btn danger btn-sm" data-del-example="${idx}">×</button>`;
+          div.innerHTML = `<input type="text" data-example-idx="${idx}" placeholder="Example value ${idx + 1}" /><button type="button" class="btn danger btn-sm" data-del-example="${idx}">?</button>`;
           examplesContainer.appendChild(div);
         } else if (e.target.dataset.delExample !== undefined) {
           e.target.closest(".list-input-row").remove();
@@ -978,7 +977,7 @@ window.FieldEditor = (() => {
           const idx = aliasesContainer.querySelectorAll("[data-alias-idx]").length;
           const div = document.createElement("div");
           div.className = "list-input-row";
-          div.innerHTML = `<input type="text" data-alias-idx="${idx}" placeholder="Alias ${idx + 1}" /><button type="button" class="btn danger btn-sm" data-del-alias="${idx}">×</button>`;
+          div.innerHTML = `<input type="text" data-alias-idx="${idx}" placeholder="Alias ${idx + 1}" /><button type="button" class="btn danger btn-sm" data-del-alias="${idx}">?</button>`;
           aliasesContainer.appendChild(div);
         } else if (e.target.dataset.delAlias !== undefined) {
           e.target.closest(".list-input-row").remove();
@@ -1091,6 +1090,7 @@ window.FieldEditor = (() => {
 
     rebuildDataset(ds);
     state.isDirty = true;
+    state.modifiedPaths.add(newField.path);
     updateSaveButtonState();
     renderTree();
     selectPath(newField.path);

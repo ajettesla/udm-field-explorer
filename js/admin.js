@@ -72,7 +72,9 @@ function initFieldsTab() {
   // Initialize FieldEditor with retry logic to ensure DOM is ready
   function tryInitFieldEditor(attempts = 0) {
     const maxAttempts = 50; // ~5 seconds max
-    const requiredElements = ["tree-search", "common-only", "field-tree", "field-editor", "parser-path-value", "save-field-btn"];
+    // NOTE: parser-path-value and save-field-btn are rendered dynamically by
+    // FieldEditor.renderEditor() once a field is selected — do not wait for them.
+    const requiredElements = ["tree-search", "common-only", "field-tree", "field-editor"];
     
     const allExist = requiredElements.every(id => document.getElementById(id));
     

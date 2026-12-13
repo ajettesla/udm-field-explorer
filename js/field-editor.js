@@ -12,12 +12,10 @@ window.FieldEditor = (() => {
     modifiedPaths: new Set()
   };
 
-  let saveBtn = null;
   let treeSearchEl = null;
   let commonOnlyEl = null;
   let treeEl = null;
   let editorEl = null;
-  let parserPathEl = null;
 
   const VALID_TYPES = ["string", "int32", "int64", "uint32", "uint64", "float", "double", "bool", "boolean", "bytes", "timestamp", "enum", "object"];
   const KINDS = ["", "hash", "ip", "email", "url", "port", "mac", "hostname", "geo", "identifier", "aws_arn", "gcp_resource", "azure_resource_id", "k8s_resource", "okta_user_id"];
@@ -77,8 +75,6 @@ window.FieldEditor = (() => {
     commonOnlyEl = $("common-only");
     treeEl = $("field-tree");
     editorEl = $("field-editor");
-    parserPathEl = $("parser-path-value");
-    saveBtn = $("save-field-btn");
 
     if (treeSearchEl) {
       treeSearchEl.addEventListener("input", debounce(() => {
@@ -152,8 +148,14 @@ window.FieldEditor = (() => {
       });
     }
 
-    if (saveBtn) {
-      saveBtn.addEventListener("click", saveField);
+    // Save button is re-rendered with the form — use delegation on the pane
+    if (editorEl) {
+      editorEl.addEventListener("click", e => {
+        if (e.target.closest("#save-field-btn")) {
+          e.preventDefault();
+          saveField();
+        }
+      });
     }
 
     // Form inputs - mark dirty
@@ -784,7 +786,8 @@ window.FieldEditor = (() => {
           <p>Select a field from the tree to edit, or click "New Field" to create one.</p>
         </div>
       `;
-      if (parserPathEl) parserPathEl.textContent = "";
+      const pe = $("parser-path-value");
+      if (pe) pe.textContent = "";
       return;
     }
 
@@ -1028,6 +1031,7 @@ window.FieldEditor = (() => {
   }
 
   function updateParserPathPreview() {
+    const parserPathEl = $("parser-path-value");
     if (!parserPathEl) return;
     const name = $("f-name")?.value || "";
     const parent = $("f-parent")?.value || "";
@@ -1037,7 +1041,7 @@ window.FieldEditor = (() => {
   }
 
   function updateSaveButtonState() {
-    const btn = saveBtn;
+    const btn = $("save-field-btn");
     if (!btn) return;
     const hasToken = window.GitHubStore?.hasToken?.();
     const disabled = state.isDirty && hasToken ? false : !hasToken || !state.isDirty;
@@ -1048,7 +1052,7 @@ window.FieldEditor = (() => {
   /* ===================== Save / Delete / Duplicate ===================== */
 
   async function saveField() {
-    const btn = saveBtn;
+    const btn = $("save-field-btn");
     if (!btn) return;
 
     const name = $("f-name")?.value?.trim();
@@ -1211,9 +1215,11 @@ window.FieldEditor = (() => {
   function commitToGitHub(fieldName, action) {
     return new Promise((resolve, reject) => {
       const doCommit = () => {
-        const btn = saveBtn;
-        btn.disabled = true;
-        btn.textContent = "Committing...";
+        const btn = $("save-field-btn");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Committing...";
+        }
 
         const ds = getCurDataset();
         const json = buildJsonFromDataset(ds);
@@ -1229,7 +1235,8 @@ window.FieldEditor = (() => {
             reject(err);
           })
           .finally(() => {
-            if (saveBtn) { saveBtn.disabled = false; updateSaveButtonState(); }
+            const sb = $("save-field-btn");
+            if (sb) { sb.disabled = false; updateSaveButtonState(); }
           });
       };
 

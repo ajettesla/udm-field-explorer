@@ -9,7 +9,7 @@ window.FieldEditor = (() => {
     selectedPath: null,
     showCommonOnly: false,
     isDirty: false,
-    modifiedPaths: new Set()
+    pendingChanges: new Map()
   };
 
   let treeSearchEl = null;
@@ -22,9 +22,12 @@ window.FieldEditor = (() => {
 
   function init() {
     restoreState();
+    applyDraft();
     bindEvents();
     renderTree();
     renderEditor();
+    renderChangesPreview();
+    updateSaveButtonState();
   }
 
   function setMode(mode) {
@@ -35,8 +38,11 @@ window.FieldEditor = (() => {
     if (treeSearchEl) treeSearchEl.value = "";
     if (commonOnlyEl) commonOnlyEl.checked = false;
     state.showCommonOnly = false;
+    applyDraft();
     renderTree();
     renderEditor();
+    renderChangesPreview();
+    updateSaveButtonState();
   }
 
   function getPrefix() {
@@ -148,12 +154,16 @@ window.FieldEditor = (() => {
       });
     }
 
-    // Save button is re-rendered with the form — use delegation on the pane
+    // Save / Commit buttons are re-rendered with the form — use delegation on the pane
     if (editorEl) {
       editorEl.addEventListener("click", e => {
-        if (e.target.closest("#save-field-btn")) {
+        if (e.target.closest("#save-draft-btn")) {
           e.preventDefault();
           saveField();
+        }
+        if (e.target.closest("#commit-btn")) {
+          e.preventDefault();
+          commitChanges();
         }
       });
     }
@@ -431,10 +441,11 @@ window.FieldEditor = (() => {
     };
     ds.fields.push(newField);
     rebuildDataset(ds);
-    state.isDirty = true;
+    markChanged(newField.path, "added");
     renderTree();
     selectPath(newField.path);
     Toast.info("Child field created -- fill in details and save");
+    saveDraft();
   }
 
   function deleteFieldByPath(path) {
@@ -503,10 +514,11 @@ window.FieldEditor = (() => {
           // Update children paths
           updateChildrenPaths(ds, oldPath, newPath);
           rebuildDataset(ds);
-          state.isDirty = true;
+          markChanged(newPath, "moved", oldPath);
           renderTree();
           selectPath(newPath);
           Toast.ok(`Field renamed to ${newName}`);
+          saveDraft();
         } else {
           nameSpan.textContent = currentName;
         }
@@ -574,10 +586,11 @@ window.FieldEditor = (() => {
     // Update children paths
     updateChildrenPaths(ds, oldPath, newPath);
     rebuildDataset(ds);
-    state.isDirty = true;
+    markChanged(newPath, "moved", oldPath);
     renderTree();
     selectPath(newPath);
     Toast.ok(`Moved ${sourceField.name} under ${targetField.name}`);
+    saveDraft();
   }
 
   // Field templates configuration
@@ -933,13 +946,15 @@ window.FieldEditor = (() => {
 
         <div class="btn-row">
           <button type="button" class="btn secondary" id="cancel-edit">Cancel</button>
-          <button type="button" class="btn primary" id="save-field-btn">Save & Commit</button>
+          <button type="button" class="btn secondary" id="save-draft-btn">Save</button>
+          <button type="button" class="btn primary" id="commit-btn">Commit to GitHub</button>
         </div>
       </form>
     `;
 
     bindEditorEvents();
     updateParserPathPreview();
+    updateSaveButtonState();
   }
 
   function buildParentOptions(selected = "") {
@@ -1041,18 +1056,130 @@ window.FieldEditor = (() => {
   }
 
   function updateSaveButtonState() {
-    const btn = $("save-field-btn");
-    if (!btn) return;
-    const hasToken = window.GitHubStore?.hasToken?.();
-    const disabled = state.isDirty && hasToken ? false : !hasToken || !state.isDirty;
-    btn.disabled = disabled || !state.selectedPath;
-    btn.textContent = hasToken ? (state.isDirty ? "Save & Commit" : "Save & Commit") : "Save (needs token)";
+    const saveBtn = $("save-draft-btn");
+    if (saveBtn) {
+      saveBtn.disabled = !state.selectedPath;
+      saveBtn.textContent = "Save";
+    }
+    const commitBtn = $("commit-btn");
+    if (commitBtn) {
+      const n = state.pendingChanges.size;
+      commitBtn.disabled = n === 0;
+      commitBtn.textContent = n > 0 ? `Commit to GitHub (${n})` : "Commit to GitHub";
+    }
+  }
+
+  /* ===================== Change Tracking & Drafts ===================== */
+
+  const DRAFT_PREFIX = "udmfe.draft.";
+
+  function markChanged(path, type, oldPath) {
+    state.pendingChanges.set(path, { type, oldPath: oldPath || null });
+    state.isDirty = true;
+    renderChangesPreview();
+    updateSaveButtonState();
+  }
+
+  function saveDraft() {
+    const ds = getCurDataset();
+    if (!ds) return;
+    try {
+      const changes = Array.from(state.pendingChanges.entries());
+      localStorage.setItem(DRAFT_PREFIX + state.mode, JSON.stringify({ fields: ds.fields, changes }));
+      Toast.ok("Changes saved locally — click Commit to push to GitHub");
+    } catch (e) {
+      Toast.err("Local save failed: " + e.message);
+    }
+  }
+
+  function applyDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_PREFIX + state.mode);
+      if (!raw) return;
+      const ds = getCurDataset();
+      if (!ds) return;
+      const draft = JSON.parse(raw);
+      if (Array.isArray(draft.fields) && draft.fields.length) {
+        ds.fields = draft.fields;
+        rebuildDataset(ds);
+      }
+      if (Array.isArray(draft.changes)) {
+        state.pendingChanges = new Map(draft.changes);
+      }
+      state.isDirty = state.pendingChanges.size > 0;
+      renderChangesPreview();
+      updateSaveButtonState();
+    } catch (e) {
+      console.warn("Failed to apply local draft:", e.message);
+    }
+  }
+
+  function clearPendingChanges() {
+    state.pendingChanges.clear();
+    state.isDirty = false;
+    try { localStorage.removeItem(DRAFT_PREFIX + state.mode); } catch {}
+    renderChangesPreview();
+    updateSaveButtonState();
+  }
+
+  /* Render pending changes as an indented tree inside #changes-preview */
+  function renderChangesPreview() {
+    const el = $("changes-preview");
+    if (!el) return;
+    const changes = state.pendingChanges;
+    if (!changes.size) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+
+    const badges = {
+      added: '<span class="change-badge change-added" title="Added">+</span>',
+      modified: '<span class="change-badge change-modified" title="Modified">~</span>',
+      deleted: '<span class="change-badge change-deleted" title="Deleted">-</span>',
+      moved: '<span class="change-badge change-moved" title="Renamed/moved">&rarr;</span>'
+    };
+
+    // Build a nested tree from the dotted paths
+    const root = { name: "", children: new Map(), change: null };
+    changes.forEach((info, path) => {
+      const parts = path.split(".");
+      let node = root;
+      parts.forEach((p, i) => {
+        if (!node.children.has(p)) node.children.set(p, { name: p, children: new Map(), change: null });
+        node = node.children.get(p);
+        if (i === parts.length - 1) node.change = info;
+      });
+    });
+
+    const rows = [];
+    function walk(node, depth) {
+      for (const child of node.children.values()) {
+        const pad = 8 + depth * 14;
+        let label = `<span class="change-path" style="padding-left:${pad}px">${escHtml(child.name)}</span>`;
+        if (child.change) {
+          label += " " + (badges[child.change.type] || "");
+          if (child.change.type === "moved" && child.change.oldPath) {
+            label += ` <span class="change-oldpath" title="Old path">${escHtml(child.change.oldPath)}</span>`;
+          }
+        }
+        rows.push(`<div class="change-row">${label}</div>`);
+        walk(child, depth + 1);
+      }
+    }
+    walk(root, 0);
+
+    el.hidden = false;
+    el.innerHTML = `
+      <div class="changes-header">Pending Changes (${changes.size})</div>
+      <div class="changes-list">${rows.join("")}</div>
+    `;
   }
 
   /* ===================== Save / Delete / Duplicate ===================== */
 
   async function saveField() {
-    const btn = $("save-field-btn");
+    const btn = $("save-draft-btn");
     if (!btn) return;
 
     const name = $("f-name")?.value?.trim();
@@ -1093,19 +1220,11 @@ window.FieldEditor = (() => {
     }
 
     rebuildDataset(ds);
-    state.isDirty = true;
-    state.modifiedPaths.add(newField.path);
-    updateSaveButtonState();
+    markChanged(newField.path, isNew ? "added" : "modified");
     renderTree();
     selectPath(newField.path);
-    Toast.ok(isNew ? "Field created" : "Field updated");
-
-    // Commit to GitHub if token
-    try {
-      await commitToGitHub(newField.name, isNew ? "Create" : "Update");
-    } catch (e) {
-      // Error already handled in commitToGitHub
-    }
+    Toast.ok(isNew ? "Field created locally — click Save, then Commit to push" : "Field updated locally — click Save, then Commit to push");
+    saveDraft();
   }
 
   async function duplicateField() {
@@ -1125,15 +1244,11 @@ window.FieldEditor = (() => {
     const newField = { ...field, name: newName, path: newPath, hasChildren: false };
     ds.fields.push(newField);
     rebuildDataset(ds);
-    state.isDirty = true;
+    markChanged(newPath, "added");
     renderTree();
     selectPath(newPath);
-    Toast.ok("Field duplicated");
-    try {
-      await commitToGitHub(newName, "Duplicate");
-    } catch (e) {
-      // Error already handled in commitToGitHub
-    }
+    Toast.ok("Field duplicated locally");
+    saveDraft();
   }
 
   async function duplicateFieldByPath(path) {
@@ -1152,15 +1267,11 @@ window.FieldEditor = (() => {
     const newField = { ...field, name: newName, path: newPath, hasChildren: false };
     ds.fields.push(newField);
     rebuildDataset(ds);
-    state.isDirty = true;
+    markChanged(newPath, "added");
     renderTree();
     selectPath(newPath);
-    Toast.ok("Field duplicated");
-    try {
-      await commitToGitHub(newName, "Duplicate");
-    } catch (e) {
-      // Error already handled in commitToGitHub
-    }
+    Toast.ok("Field duplicated locally");
+    saveDraft();
   }
 
   async function deleteField() {
@@ -1186,36 +1297,43 @@ window.FieldEditor = (() => {
     const deletedCount = toDelete.length;
     const deletedName = deletedCount === 1 ? field.name : `${deletedCount} fields`;
 
-    // Perform deletion
+    // Perform deletion (staged locally — no auto-commit)
     ds.fields = ds.fields.filter(f => !toDelete.includes(f.path));
     rebuildDataset(ds);
     state.selectedPath = null;
-    state.isDirty = true;
+    toDelete.forEach(p => markChanged(p, "deleted"));
     renderTree();
     renderEditor();
 
     // Show undo toast
-    let undoTimeout;
-    Toast.ok(`${deletedName} deleted`, 5000, () => {
+    Toast.ok(`${deletedName} deleted (staged locally)`, 5000, () => {
       // Undo action
-      clearTimeout(undoTimeout);
       ds.fields.push(...deletedFields);
       rebuildDataset(ds);
-      state.isDirty = true;
+      toDelete.forEach(p => {
+        // Restore only if this path wasn't re-marked by another change
+        state.pendingChanges.delete(p);
+      });
+      renderChangesPreview();
+      updateSaveButtonState();
       renderTree();
       renderEditor();
+      saveDraft();
       Toast.ok(`${deletedName} restored`);
     });
-    // Set timeout to commit deletion after 5 seconds if not undone
-    undoTimeout = setTimeout(() => {
-      commitToGitHub(deletedCount === 1 ? field.name : `${deletedCount} fields`, "Delete");
-    }, 5000);
+    saveDraft();
+  }
+
+  function commitChanges() {
+    const n = state.pendingChanges.size;
+    if (!n) { Toast.info("No pending changes to commit"); return; }
+    commitToGitHub(`${n} field change${n === 1 ? "" : "s"}`, "Update");
   }
 
   function commitToGitHub(fieldName, action) {
     return new Promise((resolve, reject) => {
       const doCommit = () => {
-        const btn = $("save-field-btn");
+        const btn = $("commit-btn");
         if (btn) {
           btn.disabled = true;
           btn.textContent = "Committing...";
@@ -1228,6 +1346,7 @@ window.FieldEditor = (() => {
         window.GitHubStore.saveJson(filePath, json, `${action} field: ${fieldName}`)
           .then(() => {
             Toast.ok(`${action} committed to GitHub`);
+            clearPendingChanges();
             resolve();
           })
           .catch(err => {
@@ -1235,8 +1354,7 @@ window.FieldEditor = (() => {
             reject(err);
           })
           .finally(() => {
-            const sb = $("save-field-btn");
-            if (sb) { sb.disabled = false; updateSaveButtonState(); }
+            updateSaveButtonState();
           });
       };
 
@@ -1311,7 +1429,8 @@ window.FieldEditor = (() => {
 
   const api = { 
     init, setMode, renderTree, renderEditor, selectPath, state,
-    persistState, getCurDataset, rebuildDataset, getAllPaths
+    persistState, getCurDataset, rebuildDataset, getAllPaths,
+    markChanged, saveDraft, commitChanges, renderChangesPreview
   };
 
   return api;

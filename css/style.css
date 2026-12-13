@@ -901,3 +901,21 @@ h2 { margin: 24px 0 10px; font-size: 1.2rem; }
 .theme-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .theme-preset-btn { padding: 6px 12px; font-size: .8rem; background: var(--card); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
 .theme-preset-btn:hover { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+/* ===================== Field Editor Workspace ===================== */
+
+.admin-hub { padding: 24px 12px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+.admin-hub p { color: var(--muted); max-width: 60ch; line-height: 1.5; }
+
+/* Pending changes preview (tree format) */
+.changes-preview { border-top: 1px solid var(--border); background: var(--bg-elev); max-height: 280px; overflow-y: auto; flex-shrink: 0; }
+.changes-header { position: sticky; top: 0; background: var(--bg-elev); padding: 8px 12px; font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1px solid var(--border); }
+.changes-list { padding: 6px 0; }
+.change-row { display: flex; align-items: center; gap: 6px; padding: 3px 12px; font-family: ui-monospace, monospace; font-size: .82rem; }
+.change-row:hover { background: var(--card); }
+.change-path { color: var(--fg); }
+.change-oldpath { color: var(--muted); font-size: .72rem; text-decoration: line-through; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.change-badge { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 3px; font-weight: 700; font-size: .75rem; flex-shrink: 0; }
+.change-added { background: rgba(34, 197, 94, .18); color: #22c55e; }
+.change-modified { background: rgba(234, 179, 8, .18); color: #eab308; }
+.change-deleted { background: rgba(248, 113, 113, .18); color: #f87171; }
+.change-moved { background: rgba(99, 102, 241, .18); color: #818cf8; }

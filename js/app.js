@@ -518,9 +518,13 @@ function render() {
     if (mainLayout) mainLayout.hidden = false;
     if (app) { app.hidden = true; app.innerHTML = ""; }
   } else if (parts[0] === "admin") {
-    // Always show admin panel (Fields editor) - auth is required only on save
+    // Admin hub — token status and link to the dedicated editor workspace
     if (mainLayout) mainLayout.hidden = true;
     if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
+  } else if (parts[0] === "editor") {
+    // Dedicated full-page field editor workspace (separate from admin hub)
+    if (mainLayout) mainLayout.hidden = true;
+    if (app) { app.hidden = false; app.innerHTML = renderEditorWorkspace(); wireEditorWorkspace(); }
   } else {
     if (mainLayout) mainLayout.hidden = true;
     if (app) { app.hidden = false; app.innerHTML = '<p class="loading">Page not found. <span class="back" data-route="#/">Home</span></p>'; }

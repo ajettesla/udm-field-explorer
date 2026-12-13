@@ -1,94 +1,105 @@
-/* admin.js — token-gated admin panel with graphical field editor (Fields tab only) */
+/* admin.js — admin hub + dedicated field editor workspace (#/editor route) */
 const Admin = { tab: "fields" };
 
-/* ===================== Admin Entry Point ===================== */
+/* ===================== Admin Hub (#/admin) ===================== */
 
 function renderAdmin() {
   const repoInfo = GitHubStore.getRepoInfo?.() || { owner: "ajettesla", repo: "udm-field-explorer", branch: "main" };
+  const hasToken = !!(window.GitHubStore?.hasToken?.());
 
   return `
     <div class="panel admin-panel">
       <div class="admin-header">
         <h1>Admin <span class="repo-badge">${escHtml(repoInfo.owner)}/${escHtml(repoInfo.repo)}</span></h1>
-        <div class="msg ok">✓ Token active — changes commit to GitHub automatically.</div>
+        <div class="msg ${hasToken ? "ok" : "info"}">${hasToken ? "✓ Token active — commits will not prompt for auth." : "ℹ No token set — you will be asked for it when you commit."}</div>
       </div>
-      ${renderFieldsTab()}
+      <div class="admin-hub">
+        <p>The UDM field schema is managed in the <b>Field Editor</b> — a separate workspace with its own
+           field tree, editor form, and a pending-changes preview. Nothing is pushed to GitHub until you
+           explicitly click <b>Commit</b>.</p>
+        <button class="btn primary" id="open-editor-btn" type="button">Open Field Editor →</button>
+      </div>
     </div>
   `;
 }
-
-function renderFieldsTab() {
-  return `
-    <div class="admin-split">
-      <!-- Left Pane: Field Tree -->
-      <div class="field-tree-pane">
-        <div class="tree-toolbar">
-          <input type="search" id="tree-search" placeholder="Filter fields..." aria-label="Filter field tree">
-          <div class="tree-actions">
-            <button class="tool-btn" id="expand-all" title="Expand all">▼ Expand All</button>
-            <button class="tool-btn" id="collapse-all" title="Collapse all">▲ Collapse All</button>
-            <label class="toggle"><input type="checkbox" id="common-only"> Common only</label>
-          </div>
-        </div>
-        <nav id="field-tree" class="field-tree" role="tree" aria-label="UDM fields"></nav>
-      </div>
-
-      <!-- Right Pane: Field Editor -->
-      <div class="field-editor-pane" id="field-editor">
-        <!-- Rendered by FieldEditor -->
-      </div>
-    </div>
-
-    <div class="btn-row" style="margin-top:16px;padding:0 12px;">
-      <button class="btn primary" id="new-field-btn">+ New Field</button>
-      <span class="field-hint" id="save-hint" style="margin-left:auto;"></span>
-    </div>
-  `;
-}
-
-/* ===================== Admin Event Wiring ===================== */
 
 function wireAdminDashboard() {
-  // Initialize FieldEditor for Fields tab
-  initFieldsTab();
+  const openBtn = $("open-editor-btn");
+  if (openBtn) openBtn.onclick = () => navigate("#/editor");
 }
 
-function initFieldsTab() {
-  // Initialize FieldEditor with current mode
-  FieldEditor.setMode(window.FieldEditor?.mode || "event");
+/* ===================== Field Editor Workspace (#/editor) ===================== */
 
-  // New Field button
-  const newBtn = $("new-field-btn");
-  if (newBtn) {
-    newBtn.onclick = () => createNewField();
-  }
+function renderEditorWorkspace() {
+  return `
+    <div class="panel admin-panel editor-workspace">
+      <div class="admin-header">
+        <h1>Field Editor <span class="repo-badge">UDM schema</span></h1>
+        <div class="msg info">Changes are saved locally first — commit pushes them to GitHub.</div>
+      </div>
 
+      <div class="admin-split">
+        <!-- Left Pane: Field Tree + Pending Changes Preview -->
+        <div class="field-tree-pane">
+          <div class="tree-toolbar">
+            <input type="search" id="tree-search" placeholder="Filter fields..." aria-label="Filter field tree">
+            <div class="tree-actions">
+              <button class="tool-btn" id="expand-all" title="Expand all">v Expand All</button>
+              <button class="tool-btn" id="collapse-all" title="Collapse all">^ Collapse All</button>
+              <label class="toggle"><input type="checkbox" id="common-only"> Common only</label>
+            </div>
+          </div>
+          <nav id="field-tree" class="field-tree" role="tree" aria-label="UDM fields"></nav>
+          <!-- Pending changes preview (tree format) -->
+          <div id="changes-preview" class="changes-preview" hidden></div>
+        </div>
+
+        <!-- Right Pane: Field Editor (rendered by FieldEditor) -->
+        <div class="field-editor-pane" id="field-editor">
+          <!-- Rendered by FieldEditor -->
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-top:16px;padding:0 12px;">
+        <button class="btn primary" id="new-field-btn" type="button">+ New Field</button>
+        <span class="field-hint" id="save-hint" style="margin-left:auto;"></span>
+      </div>
+    </div>
+  `;
+}
+
+function wireEditorWorkspace() {
   // Tree toolbar
   const expandAll = $("expand-all");
   const collapseAll = $("collapse-all");
   if (expandAll) expandAll.onclick = () => { FieldEditor.state.expandedPaths = new Set(getAllPaths()); FieldEditor.persistState(); FieldEditor.renderTree(); };
   if (collapseAll) collapseAll.onclick = () => { FieldEditor.state.expandedPaths.clear(); FieldEditor.persistState(); FieldEditor.renderTree(); };
 
+  // New Field button
+  const newBtn = $("new-field-btn");
+  if (newBtn) newBtn.onclick = () => createNewField();
+
   // Initialize FieldEditor with retry logic to ensure DOM is ready
   function tryInitFieldEditor(attempts = 0) {
     const maxAttempts = 50; // ~5 seconds max
-    // NOTE: parser-path-value and save-field-btn are rendered dynamically by
-    // FieldEditor.renderEditor() once a field is selected — do not wait for them.
+    // NOTE: parser-path-value and save-draft-btn/commit-btn are rendered
+    // dynamically by FieldEditor.renderEditor() once a field is selected —
+    // do not wait for them here.
     const requiredElements = ["tree-search", "common-only", "field-tree", "field-editor"];
-    
+
     const allExist = requiredElements.every(id => document.getElementById(id));
-    
+
     if (allExist) {
-      console.log("[Admin] FieldEditor DOM ready, initializing...");
+      console.log("[Editor] FieldEditor DOM ready, initializing...");
       FieldEditor.init();
     } else if (attempts < maxAttempts) {
-      console.log("[Admin] Waiting for DOM elements...", requiredElements.filter(id => !document.getElementById(id)));
+      console.log("[Editor] Waiting for DOM elements...", requiredElements.filter(id => !document.getElementById(id)));
       setTimeout(() => tryInitFieldEditor(attempts + 1), 100);
     } else {
-      console.error("[Admin] FieldEditor init timeout - missing elements:", requiredElements.filter(id => !document.getElementById(id)));
+      console.error("[Editor] FieldEditor init timeout - missing elements:", requiredElements.filter(id => !document.getElementById(id)));
     }
   }
-  
+
   // Start initialization attempt
   tryInitFieldEditor();
 }
@@ -115,10 +126,11 @@ function createNewField() {
   };
   ds.fields.push(newField);
   FieldEditor.rebuildDataset(ds);
-  FieldEditor.state.isDirty = true;
+  FieldEditor.markChanged(newField.path, "added");
   FieldEditor.renderTree();
   FieldEditor.selectPath(newField.path);
-  Toast.info("New field created — fill in details and save");
+  FieldEditor.saveDraft();
+  Toast.info("New field created — fill in details, then Save and Commit");
 }
 
 /* ===================== Helpers ===================== */

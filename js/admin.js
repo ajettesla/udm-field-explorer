@@ -69,11 +69,26 @@ function initFieldsTab() {
   if (expandAll) expandAll.onclick = () => { FieldEditor.state.expandedPaths = new Set(getAllPaths()); FieldEditor.persistState(); FieldEditor.renderTree(); };
   if (collapseAll) collapseAll.onclick = () => { FieldEditor.state.expandedPaths.clear(); FieldEditor.persistState(); FieldEditor.renderTree(); };
 
-  // Re-initialize FieldEditor with current DOM
-  // Use requestAnimationFrame to ensure DOM is ready
-  requestAnimationFrame(() => {
-    FieldEditor.init();
-  });
+  // Initialize FieldEditor with retry logic to ensure DOM is ready
+  function tryInitFieldEditor(attempts = 0) {
+    const maxAttempts = 50; // ~5 seconds max
+    const requiredElements = ["tree-search", "common-only", "field-tree", "field-editor", "parser-path-value", "save-field-btn"];
+    
+    const allExist = requiredElements.every(id => document.getElementById(id));
+    
+    if (allExist) {
+      console.log("[Admin] FieldEditor DOM ready, initializing...");
+      FieldEditor.init();
+    } else if (attempts < maxAttempts) {
+      console.log("[Admin] Waiting for DOM elements...", requiredElements.filter(id => !document.getElementById(id)));
+      setTimeout(() => tryInitFieldEditor(attempts + 1), 100);
+    } else {
+      console.error("[Admin] FieldEditor init timeout - missing elements:", requiredElements.filter(id => !document.getElementById(id)));
+    }
+  }
+  
+  // Start initialization attempt
+  tryInitFieldEditor();
 }
 
 function getAllPaths() {

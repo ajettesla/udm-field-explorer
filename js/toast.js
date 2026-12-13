@@ -13,7 +13,7 @@ const Toast = (() => {
     document.body.appendChild(container);
   }
 
-  function show(message, type = "info", duration = 3000) {
+  function show(message, type = "info", duration = 3000, onAction = null) {
     init();
     const el = document.createElement("div");
     el.className = `toast toast-${type}`;
@@ -21,10 +21,22 @@ const Toast = (() => {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 8px; padding: 12px 16px; min-width: 280px; max-width: 400px;
       box-shadow: var(--shadow); display: flex; align-items: center; gap: 10px;
-      animation: slideIn 0.3s ease; pointer-events: auto;
+      animation: slideIn 0.3s ease; pointer-events: auto; cursor: ${onAction ? "pointer" : "default"};
     `;
     const icons = { ok: "✓", err: "✕", info: "ℹ", warn: "⚠" };
-    el.innerHTML = `<span style="font-weight:600;font-size:1.1rem;">${icons[type] || "ℹ"}</span><span>${escHtml(message)}</span>`;
+    let content = `<span style="font-weight:600;font-size:1.1rem;">${icons[type] || "ℹ"}</span><span>${escHtml(message)}</span>`;
+    if (onAction) {
+      content += `<button class="toast-action" style="margin-left:auto;padding:4px 10px;background:var(--accent2);color:#fff;border:none;border-radius:4px;font-size:.8rem;cursor:pointer;">Undo</button>`;
+    }
+    el.innerHTML = content;
+    if (onAction) {
+      el.querySelector(".toast-action").addEventListener("click", (e) => {
+        e.stopPropagation();
+        onAction();
+        el.style.animation = "slideOut 0.3s ease forwards";
+        setTimeout(() => el.remove(), 300);
+      });
+    }
     container.appendChild(el);
     setTimeout(() => {
       el.style.animation = "slideOut 0.3s ease forwards";
@@ -32,7 +44,7 @@ const Toast = (() => {
     }, duration);
   }
 
-  function ok(msg, duration) { show(msg, "ok", duration); }
+  function ok(msg, duration, onAction) { show(msg, "ok", duration, onAction); }
   function err(msg, duration) { show(msg, "err", duration || 5000); }
   function info(msg, duration) { show(msg, "info", duration); }
   function warn(msg, duration) { show(msg, "warn", duration); }

@@ -658,18 +658,35 @@ window.FieldEditor = (() => {
     }
     collectChildren(state.selectedPath);
 
+    // Store deleted data for undo
+    const deletedFields = ds.fields.filter(f => toDelete.includes(f.path));
+    const deletedCount = toDelete.length;
+    const deletedName = deletedCount === 1 ? field.name : `${deletedCount} fields`;
+
+    // Perform deletion
     ds.fields = ds.fields.filter(f => !toDelete.includes(f.path));
     rebuildDataset(ds);
     state.selectedPath = null;
     state.isDirty = true;
     renderTree();
     renderEditor();
-    Toast.ok("Field(s) deleted");
-    try {
-      await commitToGitHub(toDelete.length === 1 ? field.name : `${toDelete.length} fields`, "Delete");
-    } catch (e) {
-      // Error already handled in commitToGitHub
-    }
+
+    // Show undo toast
+    let undoTimeout;
+    Toast.ok(`${deletedName} deleted`, 5000, () => {
+      // Undo action
+      clearTimeout(undoTimeout);
+      ds.fields.push(...deletedFields);
+      rebuildDataset(ds);
+      state.isDirty = true;
+      renderTree();
+      renderEditor();
+      Toast.ok(`${deletedName} restored`);
+    });
+    // Set timeout to commit deletion after 5 seconds if not undone
+    undoTimeout = setTimeout(() => {
+      commitToGitHub(deletedCount === 1 ? field.name : `${deletedCount} fields`, "Delete");
+    }, 5000);
   }
 
   function commitToGitHub(fieldName, action) {

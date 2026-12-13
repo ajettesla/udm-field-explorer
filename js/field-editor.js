@@ -556,7 +556,7 @@ window.FieldEditor = (() => {
 
   /* ===================== Save / Delete / Duplicate ===================== */
 
-  function saveField() {
+  async function saveField() {
     const btn = saveBtn;
     if (!btn) return;
 
@@ -605,10 +605,14 @@ window.FieldEditor = (() => {
     Toast.ok(isNew ? "Field created" : "Field updated");
 
     // Commit to GitHub if token
-    commitToGitHub(newField.name, isNew ? "Create" : "Update");
+    try {
+      await commitToGitHub(newField.name, isNew ? "Create" : "Update");
+    } catch (e) {
+      // Error already handled in commitToGitHub
+    }
   }
 
-  function duplicateField() {
+  async function duplicateField() {
     if (!state.selectedPath) return;
     const ds = getCurDataset();
     const field = ds.byPath[state.selectedPath];
@@ -629,10 +633,14 @@ window.FieldEditor = (() => {
     renderTree();
     selectPath(newPath);
     Toast.ok("Field duplicated");
-    commitToGitHub(newName, "Duplicate");
+    try {
+      await commitToGitHub(newName, "Duplicate");
+    } catch (e) {
+      // Error already handled in commitToGitHub
+    }
   }
 
-  function deleteField() {
+  async function deleteField() {
     if (!state.selectedPath) return;
     if (!confirm("Delete this field and all its children?")) return;
 
@@ -657,29 +665,56 @@ window.FieldEditor = (() => {
     renderTree();
     renderEditor();
     Toast.ok("Field(s) deleted");
-    commitToGitHub(toDelete.length === 1 ? field.name : `${toDelete.length} fields`, "Delete");
+    try {
+      await commitToGitHub(toDelete.length === 1 ? field.name : `${toDelete.length} fields`, "Delete");
+    } catch (e) {
+      // Error already handled in commitToGitHub
+    }
   }
 
   function commitToGitHub(fieldName, action) {
-    if (!window.GitHubStore?.hasToken?.()) {
-      Toast.info("Saved locally (no GitHub token)");
-      return;
-    }
+    return new Promise((resolve, reject) => {
+      const doCommit = () => {
+        const btn = saveBtn;
+        btn.disabled = true;
+        btn.textContent = "Committing...";
 
-    const btn = saveBtn;
-    btn.disabled = true;
-    btn.textContent = "Committing...";
+        const ds = getCurDataset();
+        const json = buildJsonFromDataset(ds);
+        const filePath = state.mode === "event" ? "data/udm.json" : "data/entity.json";
 
-    const ds = getCurDataset();
-    const json = buildJsonFromDataset(ds);
-    const filePath = state.mode === "event" ? "data/udm.json" : "data/entity.json";
+        window.GitHubStore.saveJson(filePath, json, `${action} field: ${fieldName}`)
+          .then(() => {
+            Toast.ok(`${action} committed to GitHub`);
+            resolve();
+          })
+          .catch(err => {
+            Toast.err("Commit failed: " + err.message);
+            reject(err);
+          })
+          .finally(() => {
+            if (saveBtn) { saveBtn.disabled = false; updateSaveButtonState(); }
+          });
+      };
 
-    window.GitHubStore.saveJson(filePath, json, `${action} field: ${fieldName}`)
-      .then(() => Toast.ok(`${action} committed to GitHub`))
-      .catch(err => Toast.err("Commit failed: " + err.message))
-      .finally(() => {
-        if (saveBtn) { saveBtn.disabled = false; updateSaveButtonState(); }
-      });
+      if (window.GitHubStore?.hasToken?.()) {
+        // Has token - commit directly
+        doCommit();
+      } else {
+        // No token - prompt for auth
+        Toast.info("GitHub token required to commit");
+        
+        // Store the commit function to call after auth
+        window.pendingCommit = doCommit;
+        
+        // Show auth modal with callback
+        window.openAuthModal(() => {
+          // Auth successful, proceed with commit
+          window.pendingCommit = null;
+          doCommit();
+        });
+      }
+    });
   }
 
   function rebuildDataset(ds) {

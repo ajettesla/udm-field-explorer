@@ -394,9 +394,13 @@ function bindChrome() {
   const authTokenInput = $("modal-token");
   const authResult = $("auth-result");
 
+  // Callback for post-auth actions
+  let authCallback = null;
+
   // Global auth modal functions (accessible from render())
-  window.openAuthModal = function() {
+  window.openAuthModal = function(onSuccess) {
     if (!authModal) return;
+    authCallback = onSuccess || null;
     authModal.hidden = false;
     if (authTokenInput) { authTokenInput.value = ""; authTokenInput.focus(); }
     if (authResult) authResult.innerHTML = "";
@@ -405,6 +409,7 @@ function bindChrome() {
   window.closeAuthModal = function() {
     if (!authModal) return;
     authModal.hidden = true;
+    authCallback = null;
   };
 
   function closeThemeDropdown() {
@@ -440,7 +445,10 @@ function bindChrome() {
           resultEl.innerHTML = `<div class="msg ok">✓ Verified as ${escHtml(res.user)}</div>`;
           Toast.ok("Token verified!");
           closeAuthModal();
-          setTimeout(() => navigate("#/admin"), 500);
+          if (authCallback) {
+            authCallback();
+            authCallback = null;
+          }
         } else {
           resultEl.innerHTML = `<div class="msg err">✗ ${escHtml(res.error)}</div>`;
           Toast.err(res.error);
@@ -510,18 +518,9 @@ function render() {
     if (mainLayout) mainLayout.hidden = false;
     if (app) { app.hidden = true; app.innerHTML = ""; }
   } else if (parts[0] === "admin") {
-    const hasToken = GitHubStore.hasToken();
-    if (!hasToken) {
-      // Show auth modal instead of redirecting
-      if (mainLayout) mainLayout.hidden = false;
-      if (app) { app.hidden = true; app.innerHTML = ""; }
-      openAuthModal();
-      // Reset hash to home
-      if (location.hash !== "#/") history.replaceState(null, "", "#/");
-    } else {
-      if (mainLayout) mainLayout.hidden = true;
-      if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
-    }
+    // Always show admin panel (Fields editor) - auth is required only on save
+    if (mainLayout) mainLayout.hidden = true;
+    if (app) { app.hidden = false; app.innerHTML = renderAdmin(); wireAdminDashboard(); }
   } else {
     if (mainLayout) mainLayout.hidden = true;
     if (app) { app.hidden = false; app.innerHTML = '<p class="loading">Page not found. <span class="back" data-route="#/">Home</span></p>'; }

@@ -386,7 +386,7 @@ function bindChrome() {
     });
   }
 
-  // Auth modal handlers
+  // Auth modal elements
   const authModal = $("auth-modal");
   const authForm = $("auth-form");
   const authClose = authModal?.querySelector(".modal-close");
@@ -394,17 +394,18 @@ function bindChrome() {
   const authTokenInput = $("modal-token");
   const authResult = $("auth-result");
 
-  function openAuthModal() {
+  // Global auth modal functions (accessible from render())
+  window.openAuthModal = function() {
     if (!authModal) return;
     authModal.hidden = false;
     if (authTokenInput) { authTokenInput.value = ""; authTokenInput.focus(); }
     if (authResult) authResult.innerHTML = "";
-  }
+  };
 
-  function closeAuthModal() {
+  window.closeAuthModal = function() {
     if (!authModal) return;
     authModal.hidden = true;
-  }
+  };
 
   function closeThemeDropdown() {
     const btn = $("theme-selector-btn");

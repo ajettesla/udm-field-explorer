@@ -68,6 +68,11 @@ function renderEditorWorkspace() {
       <div class="workspace-bar">
         <button class="tool-btn" id="back-to-explorer-btn" type="button" title="Back to the explorer view">← Explorer</button>
         <h1 class="workspace-title">Field Editor</h1>
+        <div class="ds-switch" role="group" aria-label="Dataset">
+          <button class="tool-btn fe-mode-btn active" data-fe-mode="event" type="button">Events</button>
+          <button class="tool-btn fe-mode-btn" data-fe-mode="entity" type="button">Graph</button>
+          <button class="tool-btn fe-mode-btn" data-fe-mode="gti" type="button">GTI</button>
+        </div>
         <button class="token-chip ${hasToken ? "ok" : "warn"}" id="editor-token-chip" type="button"
                 title="${hasToken ? "Token set — click to change" : "No token set — click to set one (needed only for commit)"}">
           ${hasToken ? "🔑 Token set" : "🔒 Set token"}
@@ -109,6 +114,14 @@ function wireEditorWorkspace() {
   // Workspace header
   const backBtn = $("back-to-explorer-btn");
   if (backBtn) backBtn.onclick = () => navigate("#/");
+
+  // Dataset switcher (Events / Graph / GTI)
+  document.querySelectorAll(".fe-mode-btn").forEach(btn => {
+    btn.onclick = () => {
+      FieldEditor.setMode(btn.dataset.feMode);
+      document.querySelectorAll(".fe-mode-btn").forEach(b => b.classList.toggle("active", b === btn));
+    };
+  });
 
   const tokenChip = $("editor-token-chip");
   if (tokenChip) tokenChip.onclick = () => window.openAuthModal?.(() => {

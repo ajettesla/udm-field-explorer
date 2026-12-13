@@ -957,3 +957,8 @@ h2 { margin: 24px 0 10px; font-size: 1.2rem; }
 
 /* Workspace footer hint */
 .workspace-footer { border-top: 1px solid var(--border); }
+
+/* Dataset switcher in editor workspace */
+.ds-switch { display: inline-flex; gap: 4px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 3px; }
+.ds-switch .fe-mode-btn { border: none; background: transparent; padding: 5px 12px; border-radius: 6px; font-size: .82rem; }
+.ds-switch .fe-mode-btn.active { background: var(--accent); color: var(--accent-text, #fff); }

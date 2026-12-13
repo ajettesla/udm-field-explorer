@@ -1,0 +1,216 @@
+{
+  "_schema_version": "1.0",
+  "_udm_version": "GTI / Threat Intel subset (docs 2026-12)",
+  "_updated": "2026-12-13",
+  "graph": {
+    "_type": "object",
+    "_category": "Threat Intel",
+    "_description": "Google Threat Intelligence (GTI) data ingested into Google SecOps. GTI feeds are normalized into UDM under the GCP_THREATINTEL log type and the Entity Context Graph. Timed sources have a time range; timeless sources (e.g. file hashes) only need the latest dataset considered.",
+    "_reference": "https://docs.cloud.google.com/chronicle/docs/detection/gti-byol",
+    "metadata": {
+      "_type": "object",
+      "_category": "Threat Intel",
+      "_description": "GTI feed metadata. Identifies entities that came from a Google Threat Intelligence data source.",
+      "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph",
+      "vendor_name": {
+        "_type": "string",
+        "_description": "Stores the value 'Google Threat Intelligence' for entities ingested from GTI data sources.",
+        "_examples": ["Google Threat Intelligence"],
+        "_kind": "identifier",
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+      },
+      "product_name": {
+        "_type": "string",
+        "_description": "Stores the value 'GTI Feed' for entities ingested from GTI data sources.",
+        "_examples": ["GTI Feed"],
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+      },
+      "source_type": {
+        "_type": "enum",
+        "_description": "The source of the entity. GTI global contextual data (e.g. Safe Browsing, WHOIS) uses GLOBAL_CONTEXT.",
+        "_examples": ["GLOBAL_CONTEXT", "ENTITY_CONTEXT", "DERIVED_CONTEXT", "SOURCE_TYPE_UNSPECIFIED"],
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#EntityMetadata.SourceType"
+      },
+      "threat": {
+        "_type": "object",
+        "_repeated": true,
+        "_description": "Threat metadata provided by the threat intelligence feed that identified the entity as malicious. Include at least one entry for indicator of compromise (IoC) entities.",
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#EntityMetadata",
+        "threat_feed_name": {
+          "_type": "string",
+          "_description": "Name of the GTI threat feed that produced this entry, e.g. 'Tor Exit Nodes' or 'Benign Binaries'.",
+          "_examples": ["Tor Exit Nodes", "Benign Binaries"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+        }
+      },
+      "threat_intel": {
+        "_type": "object",
+        "_description": "Threat intelligence metadata for the entity if it is an IoC. Populating threat_intel alone doesn't satisfy IoC ingestion validation — include at least one entry in the threat field for IoC entities.",
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel",
+        "verdict": {
+          "_type": "enum",
+          "_description": "Qualitative verdict of the maliciousness of the indicator.",
+          "_examples": ["VERDICT_MALICIOUS", "VERDICT_SUSPICIOUS", "VERDICT_BENIGN", "VERDICT_UNDETECTED", "VERDICT_UNKNOWN"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel.Verdict"
+        },
+        "severity": {
+          "_type": "enum",
+          "_description": "Qualitative severity rating of the indicator.",
+          "_examples": ["SEVERITY_HIGH", "SEVERITY_MEDIUM", "SEVERITY_LOW", "SEVERITY_NONE", "SEVERITY_UNKNOWN"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel.Severity"
+        },
+        "threat_score": {
+          "_type": "int32",
+          "_description": "Quantitative threat score of the indicator. Range is 0 to 100.",
+          "_examples": ["0", "60", "100"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        },
+        "update_time": {
+          "_type": "timestamp",
+          "_description": "Timestamp when the threat intelligence was last updated.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        },
+        "reviewed": {
+          "_type": "bool",
+          "_description": "Whether the threat intelligence has been explicitly reviewed.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        },
+        "soaked": {
+          "_type": "bool",
+          "_description": "Whether the threat intelligence has soaked (implicitly reviewed over time).",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        },
+        "stable": {
+          "_type": "bool",
+          "_description": "Whether the threat intelligence is considered stable. Typically true when either reviewed or soaked is true.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        },
+        "attributed_malware": {
+          "_type": "string",
+          "_repeated": true,
+          "_description": "Names of associated malware families (for example, FIRESCALE or SANDCLOCK).",
+          "_examples": ["FIRESCALE", "SANDCLOCK"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        },
+        "attributed_threat_actors": {
+          "_type": "string",
+          "_repeated": true,
+          "_description": "Names of associated threat actors (for example, APT41 or UNC3236).",
+          "_examples": ["APT41", "UNC3236"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#ThreatIntel"
+        }
+      },
+      "ati_prioritization": {
+        "_type": "object",
+        "_description": "Prioritization factors used by ATI (Applied Threat Intelligence) curated rules. DEPRECATED in the UDM field list — use the threat_intel field instead — retained here because SecOps still populates it for Enterprise+ ATI customers.",
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization",
+        "gti_verdict": {
+          "_type": "int32",
+          "_description": "The confidence score from the GTI verdict source.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "gti_severity": {
+          "_type": "int32",
+          "_description": "The confidence score from the GTI severity source.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "gti_threat_score": {
+          "_type": "int32",
+          "_description": "The confidence score from the GTI threat score source.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "mandiant_analyst_confidence": {
+          "_type": "int32",
+          "_description": "The confidence score from the 'Mandiant Analyst Intel' source.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "gti_update_time": {
+          "_type": "timestamp",
+          "_description": "Timestamp of the latest update for GTI verdict, severity, or threat score.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "active_ir": {
+          "_type": "bool",
+          "_description": "Whether one or more Mandiant incident response customers had this indicator in their environment.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "active_ir_first_tagged_time": {
+          "_type": "timestamp",
+          "_description": "The timestamp of the first time an active IR was applied to this entity.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "global_customer_count": {
+          "_type": "int64",
+          "_description": "Global customer count over the last 30 days.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "global_hit_count": {
+          "_type": "int64",
+          "_description": "Global hit count over the last 30 days.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "exclusive": {
+          "_type": "bool",
+          "_description": "Whether the indicator is being used by a maximum of one threat actor.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "osint": {
+          "_type": "bool",
+          "_description": "Whether the indicator details are available in open source.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "scanner": {
+          "_type": "bool",
+          "_description": "Whether the indicator is a scanner.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        },
+        "reviewed": {
+          "_type": "bool",
+          "_description": "Whether the indicator verdict has passed review.",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list#AtiPrioritization"
+        }
+      }
+    },
+    "entity": {
+      "_type": "object",
+      "_category": "Threat Intel",
+      "_description": "The indicator entity ingested from a GTI data source (timed or timeless).",
+      "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph",
+      "artifact": {
+        "_type": "object",
+        "_description": "Network artifact observed for this GTI indicator.",
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph",
+        "ip": {
+          "_type": "string",
+          "_description": "The IP address ingested from the GTI data source (e.g. Tor exit node IPs).",
+          "_kind": "ip",
+          "_examples": ["198.51.100.23"],
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+        }
+      },
+      "file": {
+        "_type": "object",
+        "_description": "File artifact for a GTI indicator (e.g. Benign Binaries feed).",
+        "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph",
+        "sha256": {
+          "_type": "string",
+          "_description": "The SHA256 hash value of the file from the GTI feed.",
+          "_kind": "hash",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+        },
+        "sha1": {
+          "_type": "string",
+          "_description": "The SHA-1 hash value of the file from the GTI feed.",
+          "_kind": "hash",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+        },
+        "md5": {
+          "_type": "string",
+          "_description": "The MD5 hash value of the file from the GTI feed.",
+          "_kind": "hash",
+          "_reference": "https://docs.cloud.google.com/chronicle/docs/event-processing/entity-graph"
+        }
+      }
+    }
+  }
+}

@@ -1086,6 +1086,7 @@ window.FieldEditor = (() => {
     state.isDirty = true;
     renderChangesPreview();
     updateSaveButtonState();
+    window.updateDatasetCounts?.();
   }
 
   function saveDraft() {
@@ -1128,6 +1129,7 @@ window.FieldEditor = (() => {
     try { localStorage.removeItem(DRAFT_PREFIX + state.mode); } catch {}
     renderChangesPreview();
     updateSaveButtonState();
+    window.updateDatasetCounts?.();
   }
 
   /* Render pending changes as an indented tree inside #changes-preview */
@@ -1373,7 +1375,7 @@ window.FieldEditor = (() => {
 
         const ds = getCurDataset();
         const json = buildJsonFromDataset(ds);
-        const filePath = state.mode === "event" ? "data/udm.json" : "data/entity.json";
+        const filePath = state.mode === "event" ? "data/udm.json" : state.mode === "gti" ? "data/gti.json" : "data/entity.json";
 
         window.GitHubStore.saveJson(filePath, json, `${action} field: ${fieldName}`)
           .then(() => {

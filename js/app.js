@@ -80,13 +80,14 @@ function clearBanner() { $("banner").hidden = true; $("banner").innerHTML = ""; 
 /* -------------------- load data (attack-detect pattern) -------------------- */
 
 async function loadData() {
-  // Load all files in parallel
+  // Load all files in parallel (GTI is optional — the app works without it)
   const responses = await Promise.all([
     fetch("data/udm.json"),
     fetch("data/entity.json"),
-    fetch("data/common.json")
+    fetch("data/common.json"),
+    fetch("data/gti.json").catch(() => null)
   ]);
-  const [udmRes, entityRes, commonRes] = responses;
+  const [udmRes, entityRes, commonRes, gtiRes] = responses;
   if (!udmRes.ok) throw new Error("udm.json HTTP " + udmRes.status);
   if (!entityRes.ok) throw new Error("entity.json HTTP " + entityRes.status);
 
@@ -99,6 +100,17 @@ async function loadData() {
 
   // Load entity dataset
   loadDataset("entity", entity);
+
+  // Load GTI dataset (Google Threat Intelligence) if available
+  if (gtiRes && gtiRes.ok) {
+    try {
+      loadDataset("gti", await gtiRes.json());
+      const gtiTab = $("tab-gti");
+      if (gtiTab) { gtiTab.disabled = false; gtiTab.title = ""; }
+    } catch (e) {
+      console.warn("gti.json parse failed:", e.message);
+    }
+  }
 
   // Load common.json
   if (commonRes.ok) {
@@ -114,6 +126,7 @@ async function loadData() {
   renderCommon();
   renderFlat();
   renderFooter();
+  updateDatasetCounts();
 
   // Enable Graph tab now that entity data is loaded
   const entTab = $("tab-entity");
@@ -122,6 +135,18 @@ async function loadData() {
   // Expose state for FieldEditor
   window.FieldEditorState = { data: state.data };
 }
+
+/* Dynamic dataset counts — tab badges are computed from loaded data, never static */
+function updateDatasetCounts() {
+  const set = (id, base, ds) => {
+    const el = $(id);
+    if (el && ds.loaded) el.textContent = base + " (" + ds.fields.length.toLocaleString() + ")";
+  };
+  set("tab-event", "Events", state.data.event);
+  set("tab-entity", "Graph", state.data.entity);
+  set("tab-gti", "GTI", state.data.gti);
+}
+window.updateDatasetCounts = updateDatasetCounts;
 
 function loadDataset(mode, json) {
   const ds = state.data[mode];
@@ -140,18 +165,23 @@ function loadDataset(mode, json) {
 function setMode(mode) {
   if (mode === state.mode) return;
   if (mode === "entity" && !state.data.entity.loaded) return;
+  if (mode === "gti" && !state.data.gti.loaded) return;
   state.mode = mode; state.selectedPath = null; state.results = []; state.activeResult = -1; $("search").value = "";
-  const isEntity = mode === "entity";
-  if ($("tab-event")) $("tab-event").setAttribute("aria-pressed", String(!isEntity));
-  if ($("tab-entity")) $("tab-entity").setAttribute("aria-pressed", String(isEntity));
-  if ($("common-toggle")) $("common-toggle").hidden = isEntity;
-  $("search").placeholder = isEntity ? "Search graph fields, or /regex/…" : "Search fields, paths, kinds (hash, ip…), or /regex/…";
+  for (const [m, id] of [["event", "tab-event"], ["entity", "tab-entity"], ["gti", "tab-gti"]]) {
+    const t = $(id);
+    if (t) t.setAttribute("aria-pressed", String(mode === m));
+  }
+  if ($("common-toggle")) $("common-toggle").hidden = mode !== "event";
+  $("search").placeholder = mode === "event"
+    ? "Search fields, paths, kinds (hash, ip…), or /regex/…"
+    : "Search " + (mode === "gti" ? "GTI" : "graph") + " fields, or /regex/…";
   clearBanner(); setView("tree"); renderTree(); renderWelcome(); renderFooter();
 }
 
 function renderWelcome() {
-  const isEntity = state.mode === "entity";
-  $("details").innerHTML = '<div class="welcome"><p class="welcome-lead">Select a field from the tree, or press <kbd>Ctrl</kbd> <kbd>K</kbd> to search.</p><p class="welcome-sub">Click any field to see its type, description, and ready-to-copy parser path (<code>' + escHtml(PARSER_PREFIXES[isEntity ? "entity" : "event"]) + '…</code>).</p><ul class="welcome-tips"><li><kbd>↑</kbd> <kbd>↓</kbd> move through search results, <kbd>Enter</kbd> opens one</li><li><kbd>Esc</kbd> clears the search</li><li>Search a <strong>kind</strong> like <code class="badge-demo">hash</code> or <code class="badge-demo">ip</code> to find every matching field</li><li>Search an <strong>example value</strong> like <code class="badge-demo">docx</code> or <code class="badge-demo">203.0.113</code> — toggle <strong>Field</strong>/<strong>Value</strong> above results</li><li>Wrap a query in slashes for <strong>regex</strong>, e.g. <code class="badge-demo">/\\.sha(1|256)$/</code></li><li><code class="badge-demo">string[]</code> means the field is repeated</li>' + (isEntity ? '<li>The Graph tree holds contextual records (users, assets, files) that enrich events — "graph" is a real structure: official rules write it literally as <code class="badge-demo">$var.graph.entity…</code></li>' : '') + '</ul></div>';
+  const isEntity = state.mode !== "event";
+  const prefix = PARSER_PREFIXES[state.mode] || PARSER_PREFIXES.event;
+  $("details").innerHTML = '<div class="welcome"><p class="welcome-lead">Select a field from the tree, or press <kbd>Ctrl</kbd> <kbd>K</kbd> to search.</p><p class="welcome-sub">Click any field to see its type, description, and ready-to-copy parser path (<code>' + escHtml(prefix) + '…</code>).</p><ul class="welcome-tips"><li><kbd>↑</kbd> <kbd>↓</kbd> move through search results, <kbd>Enter</kbd> opens one</li><li><kbd>Esc</kbd> clears the search</li><li>Search a <strong>kind</strong> like <code class="badge-demo">hash</code> or <code class="badge-demo">ip</code> to find every matching field</li><li>Search an <strong>example value</strong> like <code class="badge-demo">docx</code> or <code class="badge-demo">203.0.113</code> — toggle <strong>Field</strong>/<strong>Value</strong> above results</li><li>Wrap a query in slashes for <strong>regex</strong>, e.g. <code class="badge-demo">/\\.sha(1|256)$/</code></li><li><code class="badge-demo">string[]</code> means the field is repeated</li>' + (state.mode === "entity" ? '<li>The Graph tree holds contextual records (users, assets, files) that enrich events — "graph" is a real structure: official rules write it literally as <code class="badge-demo">$var.graph.entity…</code></li>' : '') + (state.mode === "gti" ? '<li>The GTI tree holds Google Threat Intelligence fields (threat intel verdicts, GTI feed metadata, indicator hashes/IPs) — every field carries a link to the official SecOps documentation</li>' : '') + '</ul></div>';
 }
 
 /* -------------------- tree rendering -------------------- */
@@ -283,10 +313,11 @@ function renderFlat() {
 /* -------------------- footer -------------------- */
 
 function renderFooter() {
-  const ev = state.data.event, en = state.data.entity;
+  const ev = state.data.event, en = state.data.entity, gt = state.data.gti;
   const parts = [];
-  if (ev.loaded) parts.push("Events: " + ev.fields.length + " fields (" + ev.meta.udm + ")");
-  if (en.loaded) parts.push("Entities: " + en.fields.length + " fields (" + en.meta.udm + ")");
+  if (ev.loaded) parts.push("Events: " + ev.fields.length.toLocaleString() + " fields (" + ev.meta.udm + ")");
+  if (en.loaded) parts.push("Entities: " + en.fields.length.toLocaleString() + " fields (" + en.meta.udm + ")");
+  if (gt.loaded) parts.push("GTI: " + gt.fields.length + " fields (" + gt.meta.udm + ")");
   const el = $("footer-meta");
   if (el) el.textContent = parts.join(" | ");
 }
@@ -322,6 +353,7 @@ function bindChrome() {
   if ($("theme-toggle")) $("theme-toggle").addEventListener("click", () => applyTheme(document.documentElement.getAttribute("data-theme") !== "dark"));
   if ($("tab-event")) $("tab-event").addEventListener("click", () => setMode("event"));
   if ($("tab-entity")) $("tab-entity").addEventListener("click", () => setMode("entity"));
+  if ($("tab-gti")) $("tab-gti").addEventListener("click", () => setMode("gti"));
   if ($("expand-all")) $("expand-all").addEventListener("click", () => expandAll(true));
   if ($("collapse-all")) $("collapse-all").addEventListener("click", () => expandAll(false));
   if ($("common-toggle")) $("common-toggle").addEventListener("click", () => { if (state.view === "common") setView($("search").value.trim() ? "search" : "tree"); else setView("common"); });

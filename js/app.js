@@ -314,6 +314,9 @@ function initResizer() {
 /* -------------------- events -------------------- */
 
 function bindChrome() {
+  // Hash change listener for router
+  window.addEventListener("hashchange", () => render());
+
   if ($("theme-toggle")) $("theme-toggle").addEventListener("click", () => applyTheme(document.documentElement.getAttribute("data-theme") !== "dark"));
   if ($("tab-event")) $("tab-event").addEventListener("click", () => setMode("event"));
   if ($("tab-entity")) $("tab-entity").addEventListener("click", () => setMode("entity"));
